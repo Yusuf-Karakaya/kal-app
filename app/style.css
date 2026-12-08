@@ -540,3 +540,6 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .act-wrap { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 .act-wrap .act-card { flex: 1; margin: 0; min-width: 0; }
 .act-skip { flex: none; }
+
+/* Kilit ekranı açıkken çıkan onay/parola pencereleri kilidin üstünde olmalı ("Parolamı unuttum") */
+#confirmBox, #pwBox { z-index: 70; }

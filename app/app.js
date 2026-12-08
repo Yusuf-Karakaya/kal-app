@@ -1154,8 +1154,6 @@ function bindEvents() {
     viewKey = K.todayKey();
     addWaterMl(b.dataset.bannerWater, viewKey);
   }));
-  $('#confirmNo').onclick = () => closeConfirm(false);
-  $('#confirmYes').onclick = () => closeConfirm(true);
   $('#reminderForm').onsubmit = (e) => {
     e.preventDefault();
     data = { ...data, reminders: {
@@ -1318,6 +1316,9 @@ async function verifyCurrent() {
 }
 
 function bindLock() {
+  // Onay penceresi kilit ekranında da ("Parolamı unuttum") çalışmalı; bu yüzden kilitten önce bağlanır
+  $('#confirmNo').onclick = () => closeConfirm(false);
+  $('#confirmYes').onclick = () => closeConfirm(true);
   $('#pwForm').onsubmit = (e) => { e.preventDefault(); closePassword($('#pwInput').value); };
   $('#pwCancel').onclick = () => closePassword(null);
   $('#lockForm').onsubmit = async (e) => {
