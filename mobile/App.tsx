@@ -8,16 +8,18 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Data, addWater, dateKey, dayLabel, keyToDate, loadData, saveData, todayKey } from './src/data';
 import { hasPermission, requestPermission, reschedule, sendTest, setupNotifications } from './src/notifications';
 import BodyScreen from './src/screens/BodyScreen';
+import PlanScreen from './src/screens/PlanScreen';
 import ProgressScreen from './src/screens/ProgressScreen';
 import WorkoutScreen, { RestTimer, RestTimerBar } from './src/screens/WorkoutScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import TodayScreen from './src/screens/TodayScreen';
 import { ThemeContext, dark, light } from './src/ui';
 
-type Tab = 'today' | 'workout' | 'body' | 'progress' | 'settings';
+type Tab = 'today' | 'workout' | 'plan' | 'body' | 'progress' | 'settings';
 const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'today', label: 'Bugün', icon: '◉' },
   { key: 'workout', label: 'Antrenman', icon: '⚑' },
+  { key: 'plan', label: 'Plan', icon: '☰' },
   { key: 'body', label: 'Vücut', icon: '☺' },
   { key: 'progress', label: 'İlerleme', icon: '↗' },
   { key: 'settings', label: 'Ayarlar', icon: '⚙' },
@@ -150,6 +152,7 @@ export default function App() {
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
               {tab === 'today' && <TodayScreen data={data} dayKey={dayKey} commit={commit} />}
               {tab === 'workout' && <WorkoutScreen data={data} commit={commit} startTimer={setRestTimer} />}
+              {tab === 'plan' && <PlanScreen data={data} commit={commit} />}
               {tab === 'body' && <BodyScreen data={data} commit={commit} />}
               {tab === 'progress' && <ProgressScreen data={data} commit={commit} />}
               {tab === 'settings' && (

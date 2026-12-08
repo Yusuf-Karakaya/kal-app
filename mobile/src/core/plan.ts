@@ -1,0 +1,371 @@
+// Haftalık diyet planı: öğün planı, pazar hazırlığı (kutular), alışveriş listesi, takviyeler, lif.
+// Önceki "Haftalık diyet planı" uygulamasından taşındı. Kişisel değerler (kilo, boy, ofis günleri) kodda tutulmaz;
+// kullanıcı verisinde (cihazda, kilit açıksa şifreli) saklanır.
+import { Data, Meal, addDays, addFoodEntry, calcGoals, keyToDate, removeEntry } from './model';
+import { activitiesOn, activitySkipped, programFor } from './workout';
+
+/** Plan malzemesi: 100 g başına (kcal, protein, karb, yağ, lif). Çiğ/kuru ağırlık belirtilmişse tartım o hâliyle. */
+export interface PlanFood { n: string; k: number; p: number; c: number; f: number; l: number; unit?: string; unitG?: number }
+export type PlanItem = [string, number];
+
+export const PLAN_FOODS: Record<string, PlanFood> = {
+  yumurta: { n: 'Yumurta', k: 143, p: 12.6, c: 0.7, f: 9.5, l: 0, unit: 'adet', unitG: 55 },
+  yBeyaz: { n: 'Yumurta beyazı', k: 52, p: 10.9, c: 0.7, f: 0.2, l: 0, unit: 'adet', unitG: 33 },
+  yulaf: { n: 'Yulaf ezmesi', k: 375, p: 13, c: 63, f: 7, l: 10 },
+  sut: { n: 'Süt (yarım yağlı)', k: 46, p: 3.3, c: 4.8, f: 1.5, l: 0, unit: 'ml', unitG: 1 },
+  suzme: { n: 'Süzme yoğurt (%2)', k: 75, p: 8, c: 4, f: 2.5, l: 0 },
+  yogurt: { n: 'Yoğurt (yarım yağlı)', k: 60, p: 4.5, c: 5, f: 2.5, l: 0 },
+  kefir: { n: 'Kefir (sade)', k: 55, p: 3.3, c: 4.5, f: 2.5, l: 0, unit: 'ml', unitG: 1 },
+  ayran: { n: 'Ayran', k: 38, p: 1.8, c: 2.5, f: 2, l: 0, unit: 'ml', unitG: 1 },
+  lor: { n: 'Lor peyniri', k: 92, p: 11, c: 3.5, f: 3.5, l: 0 },
+  beyazPeynir: { n: 'Beyaz peynir (light)', k: 180, p: 18, c: 2, f: 11, l: 0 },
+  tavuk: { n: 'Tavuk göğsü (çiğ)', k: 120, p: 23, c: 0, f: 2.5, l: 0 },
+  kiyma: { n: 'Dana kıyma %10 (çiğ)', k: 175, p: 20, c: 0, f: 10, l: 0 },
+  somon: { n: 'Somon (çiğ)', k: 200, p: 20, c: 0, f: 13, l: 0 },
+  levrek: { n: 'Levrek/Çipura (çiğ, temiz)', k: 110, p: 19, c: 0, f: 3.5, l: 0 },
+  hamsi: { n: 'Hamsi (temiz)', k: 131, p: 20, c: 0, f: 5, l: 0 },
+  ton: { n: 'Ton balığı (suda, süzülmüş)', k: 115, p: 26, c: 0, f: 1, l: 0 },
+  mercimek: { n: 'Kırmızı mercimek (kuru)', k: 345, p: 24, c: 60, f: 1.5, l: 11 },
+  nohut: { n: 'Nohut (haşlanmış)', k: 165, p: 9, c: 27, f: 2.6, l: 7.6 },
+  fasulye: { n: 'Kuru fasulye (haşlanmış)', k: 127, p: 8.7, c: 22.8, f: 0.5, l: 6.4 },
+  bulgur: { n: 'Bulgur (kuru)', k: 342, p: 12, c: 76, f: 1.3, l: 12.5 },
+  pirinc: { n: 'Basmati pirinç (kuru)', k: 355, p: 7.5, c: 78, f: 0.6, l: 1 },
+  makarna: { n: 'Tam buğday makarna (kuru)', k: 350, p: 13, c: 70, f: 2.5, l: 8 },
+  ekmek: { n: 'Tam buğday ekmeği', k: 250, p: 10, c: 43, f: 3.5, l: 6, unit: 'dilim', unitG: 30 },
+  patates: { n: 'Patates (çiğ)', k: 77, p: 2, c: 17, f: 0.1, l: 2.2 },
+  tPatates: { n: 'Tatlı patates (çiğ)', k: 86, p: 1.6, c: 20, f: 0.1, l: 3 },
+  zeytinyagi: { n: 'Zeytinyağı', k: 884, p: 0, c: 0, f: 100, l: 0, unit: 'yk', unitG: 10 },
+  ceviz: { n: 'Ceviz içi', k: 654, p: 15, c: 14, f: 65, l: 6.7 },
+  badem: { n: 'Çiğ badem', k: 579, p: 21, c: 22, f: 50, l: 12.5 },
+  fistikEzme: { n: 'Fıstık ezmesi (şekersiz)', k: 590, p: 25, c: 20, f: 50, l: 6 },
+  zeytin: { n: 'Siyah zeytin', k: 250, p: 1.5, c: 6, f: 25, l: 3, unit: 'adet', unitG: 4 },
+  muz: { n: 'Muz', k: 89, p: 1.1, c: 23, f: 0.3, l: 2.6, unit: 'adet', unitG: 120 },
+  elma: { n: 'Elma', k: 52, p: 0.3, c: 14, f: 0.2, l: 2.4, unit: 'adet', unitG: 180 },
+  cilek: { n: 'Çilek / orman meyvesi', k: 35, p: 0.7, c: 8, f: 0.3, l: 2.5 },
+  hurma: { n: 'Hurma', k: 280, p: 2.5, c: 75, f: 0.4, l: 8, unit: 'adet', unitG: 8 },
+  bal: { n: 'Bal', k: 304, p: 0.3, c: 82, f: 0, l: 0, unit: 'tk', unitG: 7 },
+  domSal: { n: 'Domates + salatalık', k: 17, p: 0.8, c: 3.8, f: 0.2, l: 1 },
+  salata: { n: 'Yeşil salata (marul, roka, maydanoz)', k: 20, p: 1.5, c: 3.5, f: 0.2, l: 2 },
+  sebze: { n: 'Sebze (kabak, biber, soğan, karışık)', k: 35, p: 1.8, c: 7, f: 0.3, l: 2 },
+  ispanak: { n: 'Ispanak', k: 23, p: 2.9, c: 3.6, f: 0.4, l: 2.2 },
+  brokoli: { n: 'Brokoli', k: 34, p: 2.8, c: 7, f: 0.4, l: 2.6 },
+  salca: { n: 'Domates salçası', k: 82, p: 4.3, c: 19, f: 0.5, l: 4 },
+  chia: { n: 'Chia tohumu', k: 486, p: 17, c: 42, f: 31, l: 34, unit: 'yk', unitG: 10 },
+  ofisProtein: { n: 'Izgara/fırın tavuk, balık veya et (pişmiş)', k: 180, p: 27, c: 0, f: 8, l: 0 },
+  ofisPilav: { n: 'Pilav/bulgur/makarna (pişmiş, 1 kepçe)', k: 150, p: 3.5, c: 30, f: 2.5, l: 2 },
+  ofisSalata: { n: 'Salata + zeytinyağlı sebze', k: 60, p: 1.5, c: 6, f: 3.5, l: 2.5 },
+  ofisCorba: { n: 'Mercimek/sebze çorbası (1 kase)', k: 55, p: 3, c: 8, f: 1.5, l: 2 },
+  whey: { n: 'Whey protein', k: 400, p: 77, c: 10, f: 6, l: 0, unit: 'ölçek', unitG: 30 },
+};
+
+export interface PlanMeal {
+  /** Başlık ("Kahvaltı", "Öğle · Kutu", "Antrenman sonrası") */
+  t: string;
+  name: string;
+  items: PlanItem[];
+  /** Günlükte hangi öğüne yazılır */
+  meal: Meal;
+  /** D vitamini + Omega-3 bu öğünle */
+  sup?: boolean;
+  prep?: 'oats' | 'egg';
+  /** Kutunun saklama yeri */
+  store?: string;
+  note?: string;
+  extra?: boolean;
+  office?: boolean;
+  box?: string;
+}
+
+type FixedMeal = Omit<PlanMeal, 'meal'>;
+const OATS: FixedMeal = { t: 'Kahvaltı', name: 'Gece yulafı kavanozu', items: [['yulaf', 70], ['sut', 250], ['whey', 30], ['chia', 10], ['cilek', 100]], sup: true, prep: 'oats' };
+/** Her gün sabit: kahvaltı + ara öğün (Pazartesi = 0) */
+export const WEEK_FIXED: [FixedMeal, FixedMeal][] = [
+  [OATS, { t: 'Ara', name: 'Süzme yoğurt + elma + ceviz', items: [['suzme', 200], ['elma', 180], ['ceviz', 15]] }],
+  [{ t: 'Kahvaltı', name: 'Haşlanmış yumurta + peynir + ekmek', items: [['yumurta', 165], ['beyazPeynir', 30], ['ekmek', 60], ['domSal', 150]], sup: true, prep: 'egg' },
+    { t: 'Ara', name: 'Lor + elma', items: [['lor', 150], ['elma', 180]] }],
+  [OATS, { t: 'Ara', name: 'Kefir + badem', items: [['kefir', 300], ['badem', 15]] }],
+  [{ t: 'Kahvaltı', name: 'Süzme yoğurt kasesi (yulaf, chia, meyve)', items: [['suzme', 300], ['yulaf', 40], ['chia', 10], ['cilek', 150], ['ceviz', 10]], sup: true },
+    { t: 'Ara', name: '2 haşlanmış yumurta + elma', items: [['yumurta', 110], ['elma', 180]], prep: 'egg' }],
+  [OATS, { t: 'Ara', name: 'Lor + elma', items: [['lor', 150], ['elma', 180]] }],
+  [{ t: 'Kahvaltı', name: 'Menemen + peynir', items: [['yumurta', 165], ['sebze', 100], ['domSal', 100], ['zeytinyagi', 5], ['beyazPeynir', 30], ['ekmek', 60]], sup: true },
+    { t: 'Ara', name: 'Kefir + elma', items: [['kefir', 300], ['elma', 180]] }],
+  [{ t: 'Kahvaltı', name: 'Kontrollü serpme kahvaltı', items: [['yumurta', 165], ['beyazPeynir', 40], ['zeytin', 24], ['domSal', 200], ['ekmek', 60], ['ceviz', 10]], sup: true },
+    { t: 'Ara', name: 'Süzme yoğurt + orman meyvesi + chia', items: [['suzme', 200], ['cilek', 150], ['chia', 10]] }],
+];
+
+/** Pazar günü toplu pişirilen kutular (1 kutu = 1 öğün). Tavuk ve balık ağırlıklı. */
+export const BOXES: Record<string, { name: string; items: PlanItem[]; freeze: boolean; note?: string }> = {
+  tavukTP: { name: 'Limonlu fırın tavuk + tatlı patates + brokoli', items: [['tavuk', 180], ['tPatates', 250], ['brokoli', 200], ['zeytinyagi', 5]], freeze: true },
+  kofte: { name: 'Tavuk köfte + bulgur pilavı + fırın sebze', items: [['tavuk', 180], ['bulgur', 60], ['sebze', 250], ['zeytinyagi', 5]], freeze: true },
+  somon: { name: 'Fırın somon + tatlı patates + salata', items: [['somon', 160], ['tPatates', 250], ['salata', 150], ['domSal', 100]], freeze: true, note: 'Salata ayrı kapta, sos yerken.' },
+  tonNohut: { name: 'Ton balıklı nohut salatası', items: [['ton', 150], ['nohut', 150], ['salata', 150], ['domSal', 100], ['zeytinyagi', 10], ['ekmek', 30]], freeze: false, note: 'Pişirme yok; nohut hazır, ton konserve. Yerken 5 dakikada birleştir.' },
+  corba: { name: 'Mercimek çorbası + fırın tavuk + bulgur', items: [['mercimek', 50], ['tavuk', 140], ['bulgur', 40], ['salata', 100], ['zeytinyagi', 5]], freeze: true },
+};
+/** Evde yenen öğle/akşamlara hazırlık gününden (Pazar) başlayarak sırayla dağıtılır; balık erken günlere denk gelir. */
+export const BOX_ORDER = ['somon', 'tavukTP', 'kofte', 'somon', 'corba', 'tavukTP', 'kofte', 'corba', 'tavukTP', 'tonNohut', 'kofte', 'tavukTP', 'somon', 'kofte'];
+
+/** Ofis günü öğle yemekhanede (tahmini; seçimi tabak kuralına göre yap) */
+export const OFFICE_LUNCH: FixedMeal = { t: 'Öğle · Yemekhane', name: 'Izgara protein + 1 kepçe pilav + salata', items: [['ofisProtein', 180], ['ofisPilav', 150], ['ofisSalata', 200]] };
+export const OFFICE_RULES = [
+  'Proteini 1,5 porsiyon al: ızgara/fırın tavuk, balık, et. Kızartma ve sulu-yağlı yemek yerine ızgarayı seç.',
+  'Pilav VEYA ekmek; ikisini aynı öğünde alma. Bulgur ve kepekli makarna önce gelsin.',
+  'Tabağın yarısı salata/sebze olsun. Hazır sosu az, zeytinyağı + limon iyi.',
+  'Tatlı yok; ayran ve meyve serbest (meyve alırsan ara öğündeki elmayı atla).',
+];
+
+/** Pazar hazırlığı (~2–2,5 saat). Paralel çalışınca fırın hiç boş kalmaz. */
+export const PREP_STEPS: [string, string][] = [
+  ['Önceki akşam', 'Nohut kuruysa ıslat (kavanoz/konserve kullanıyorsan gerek yok). Tavuğun yarısını limon, sarımsak, kekik, pul biberle marine et.'],
+  ['0:00', 'Fırın 200 °C. Tatlı patatesi küp doğra, 1 yk zeytinyağı + baharatla tepsiye (35–40 dk). Bulgur pilavını ve mercimek çorbasını ocağa al.'],
+  ['0:15', 'Tavuğun diğer yarısını robottan geçir: soğan, maydanoz, kimyon, 1 yumurta → köfte. Fırın sebzesini (kabak, biber, soğan, karnabahar) ikinci tepsiye.'],
+  ['0:40', 'Patates ve sebze çıkar. Marine tavuk + köfteler fırına, 200 °C 20–25 dk (iç ısı 74 °C). Nohudu haşla.'],
+  ['1:05', 'Somon 200 °C 12–15 dk. Bu arada brokoliyi 4 dk buharla (diri kalsın), yumurtaları 10 dk haşla.'],
+  ['1:25', 'Gece yulafı kavanozlarını hazırla (yulaf + süt + whey + chia; meyveyi yiyeceğin sabah ekle).'],
+  ['1:40', 'Yeşillikleri yıka, iyice kurut, kâğıt havlulu kaba koy. Domates-salatalığı günlük doğra.'],
+  ['1:50', 'Her şey 1–2 saat içinde soğusun, sonra tart ve kutula. Etiketle: gün + öğün.'],
+];
+export const STORAGE_RULES = [
+  'Pişmiş tavuk ve balık buzdolabında 3 gün. Bu yüzden Perşembe–Cumartesi kutuları dondurucuya, bir önceki akşam buzdolabına alınır.',
+  'Mercimek çorbası, köfte, bulgur ve tatlı patates donmaya çok iyi dayanır. Somon donunca biraz kurur; ilk günlere konmasının nedeni bu.',
+  'Gece yulafı 4–5 gün, kabuklu haşlanmış yumurta 1 hafta dayanır.',
+  'Salata ve sos ayrı kapta. Isıtırken kutuya 1–2 yk su ekle, tavuk kurumaz.',
+  'Cam kutu (≈1 L, 2–3 bölmeli) en pratiği: mikrodalga ve dondurucuya girer, koku tutmaz.',
+];
+
+/** Gün türüne göre eklenen öğünler: antrenman günü whey, basketbol günü öncesi ve sonrası */
+export type PlanDayKind = 'kb' | 'basket' | 'rest';
+export const PLAN_DAY_LABEL: Record<PlanDayKind, string> = { kb: 'Antrenman günü', basket: 'Basketbol günü', rest: 'Dinlenme günü' };
+const EXTRAS: Record<PlanDayKind, FixedMeal[]> = {
+  kb: [{ t: 'Antrenman sonrası', name: 'Whey + muz', items: [['whey', 30], ['muz', 120]] }],
+  basket: [
+    { t: 'Basket öncesi (60–90 dk)', name: 'Muz + hurma', items: [['muz', 120], ['hurma', 24]] },
+    { t: 'Basket sonrası', name: 'Whey + süt', items: [['whey', 30], ['sut', 250]] },
+  ],
+  rest: [],
+};
+
+export const SUPPLEMENTS = [
+  { id: 'd3', name: 'D vitamini', when: 'Kahvaltıda, yağlı öğünle', why: 'Yağda çözünür; yağ içeren öğünle emilimi daha iyi. Dozu etiketteki/doktorunun önerdiği gibi; yılda bir 25(OH)D kan değerine baktır.' },
+  { id: 'omega3', name: 'Omega-3', when: 'Kahvaltıda (ya da akşam yemeğinde) yemekle', why: 'Yemekle alınca emilim artar, balık geğirmesi azalır. Balık yenen günlerde de bırakma.' },
+  { id: 'mg', name: 'Magnezyum', when: 'Yatmadan ~1 saat önce', why: 'Bisglisinat/sitrat formu tercih. Antrenman ve basket günlerinde terle kayıp artar; akşam alımı uykuya da iyi gelir.' },
+  { id: 'whey', name: 'Whey', when: 'Antrenman sonrası (plana dahil)', why: 'Günlük protein hedefini tamamlamak için; ayrıca takviye gibi sayma, kalorisi öğünde hesaplı.' },
+];
+/** Günlük işaretlenen takviyeler */
+export const DAILY_SUPPS = ['d3', 'omega3', 'mg'];
+
+export const DIET_RULES = [
+  'Tartıyı öğün planındaki çiğ/kuru ağırlıkla yap; pişince değişir.',
+  'Yağı ölçerek kullan (1 yk = 10 g = 88 kcal). Gizli kalorinin çoğu buradan gelir.',
+  'Günde 2,5–3,5 L su; basket günü +0,5–1 L. Lif arttıkça su da artmalı, yoksa şişkinlik/kabızlık yapar.',
+  'Lif hedefi 30–45 g/gün. Şu an daha az yiyorsan ilk hafta chia ve baklagili yarım porsiyonla başla.',
+  'Öğünleri günler arasında takas edebilirsin; aynı tip öğün (öğle↔öğle) kalorice yakın.',
+  'Haftada 1 serbest öğün olabilir ama ~800–1000 kcal\'i aşmasın.',
+  'Uyku 7+ saat: açlık hormonları ve antrenman performansı için en ucuz takviye.',
+];
+
+export const WEEKDAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+
+/* ---------- veri ---------- */
+export interface PlanState {
+  /** Ofis günleri (Pazartesi = 0): öğle yemekhanede */
+  office: boolean[];
+  /** Tarih -> öğün sırası -> günlükteki yemek kaydının kimliği */
+  eaten: Record<string, Record<string, string>>;
+  /** Tarih -> takviye -> alındı */
+  supps: Record<string, Record<string, boolean>>;
+  /** Hafta (Pazartesi tarihi) -> malzeme -> alındı */
+  shop: Record<string, Record<string, boolean>>;
+}
+export const DEFAULT_PLAN: PlanState = { office: [false, false, false, false, false, false, false], eaten: {}, supps: {}, shop: {} };
+export const planOf = (data: Data): PlanState => ({ ...DEFAULT_PLAN, ...(data.plan ?? {}) });
+
+/* ---------- hesaplar ---------- */
+export interface Macro { k: number; p: number; c: number; f: number; l: number }
+const Z = (): Macro => ({ k: 0, p: 0, c: 0, f: 0, l: 0 });
+export function macroOf(items: PlanItem[]): Macro {
+  return items.reduce((a, [id, g]) => {
+    const f = PLAN_FOODS[id];
+    return { k: a.k + (f.k * g) / 100, p: a.p + (f.p * g) / 100, c: a.c + (f.c * g) / 100, f: a.f + (f.f * g) / 100, l: a.l + (f.l * g) / 100 };
+  }, Z());
+}
+const addM = (a: Macro, b: Macro): Macro => ({ k: a.k + b.k, p: a.p + b.p, c: a.c + b.c, f: a.f + b.f, l: a.l + b.l });
+
+/** Tarihin haftadaki sırası (Pazartesi = 0) */
+export const weekdayOf = (key: string) => (keyToDate(key).getDay() + 6) % 7;
+/** Tarihin bulunduğu haftanın Pazartesisi */
+export const weekStart = (key: string) => addDays(key, -weekdayOf(key));
+
+/** Günün türü, uygulamadaki antrenman programı ve düzenli aktivitelerden çıkar */
+export function planDayKind(data: Data, key: string): PlanDayKind {
+  const basket = activitiesOn(data, key).some((a) => a.type === 'basketball' && !activitySkipped(data, key, a.id));
+  if (basket) return 'basket';
+  const p = programFor(key, data);
+  return p.rest || p.light ? 'rest' : 'kb';
+}
+
+const PREP_ORDER = [6, 0, 1, 2, 3, 4, 5]; // hazırlık pazar günü
+const storeOf = (d: number, freeze: boolean) => (d === 6 ? 'Taze (hazırlık günü)' : !freeze ? 'Pişirme yok · dolap' : d <= 2 ? 'Buzdolabı' : 'Dondurucu → önceki akşam dolaba');
+
+/** Haftanın her günü için evde yenecek kutular (ofis günü öğle yemekhanede) */
+export function boxPlan(data: Data): Record<number, PlanMeal[]> {
+  const office = planOf(data).office;
+  const map: Record<number, PlanMeal[]> = {};
+  let n = 0;
+  for (const d of PREP_ORDER) {
+    map[d] = (office[d] ? ['Akşam'] : ['Öğle', 'Akşam']).map((t) => {
+      const id = BOX_ORDER[n++ % BOX_ORDER.length];
+      const b = BOXES[id];
+      return { t: `${t} · Kutu`, name: b.name, items: b.items, box: id, store: storeOf(d, b.freeze), note: b.note, meal: t === 'Öğle' ? 'ogle' : 'aksam' } as PlanMeal;
+    });
+  }
+  return map;
+}
+
+/** Bir tarihin planlı öğünleri: kahvaltı, öğle, ara, (ek öğünler), akşam */
+export function planDayMeals(data: Data, key: string): PlanMeal[] {
+  const i = weekdayOf(key);
+  const [kah, ara] = WEEK_FIXED[i];
+  const bx = boxPlan(data)[i];
+  const office = planOf(data).office[i];
+  const lunch: PlanMeal = office ? { ...OFFICE_LUNCH, office: true, meal: 'ogle' } : bx[0];
+  const dinner = bx[bx.length - 1];
+  const ex = EXTRAS[planDayKind(data, key)].map((m) => ({ ...m, extra: true, meal: 'ara' as Meal }));
+  return [{ ...kah, meal: 'kahvalti' }, lunch, { ...ara, meal: 'ara' }, ...ex, dinner];
+}
+export const planDayTotal = (data: Data, key: string) => planDayMeals(data, key).reduce((a, m) => addM(a, macroOf(m.items)), Z());
+
+/** Planlı öğün yendi mi (günlükteki kaydı hâlâ duruyorsa) */
+export function planEaten(data: Data, key: string, j: number): boolean {
+  const id = planOf(data).eaten[key]?.[j];
+  return !!id && !!data.days[key]?.food.some((e) => e.id === id);
+}
+
+/** "Yedim" kutusu: öğünü günlüğe ekler ya da günlükten çıkarır */
+export function togglePlanMeal(data: Data, key: string, j: number): Data {
+  const plan = planOf(data);
+  const day = { ...(plan.eaten[key] ?? {}) };
+  let next = data;
+  if (planEaten(data, key, j)) {
+    next = removeEntry(next, key, 'food', day[j]);
+    delete day[j];
+  } else {
+    const m = planDayMeals(data, key)[j];
+    if (!m) return data;
+    const x = macroOf(m.items);
+    const grams = m.items.reduce((s, [, g]) => s + g, 0);
+    next = addFoodEntry(next, key, {
+      name: `${m.name} (plan)`, cal: Math.round(x.k), meal: m.meal, grams,
+      p: Math.round(x.p * 10) / 10, c: Math.round(x.c * 10) / 10, f: Math.round(x.f * 10) / 10,
+    });
+    const food = next.days[key].food;
+    day[j] = food[food.length - 1].id;
+  }
+  return { ...next, plan: { ...plan, eaten: { ...plan.eaten, [key]: day } } };
+}
+
+/** Günlükte plandan eklenen öğünlerin toplamı (yenen) */
+export function planEatenTotal(data: Data, key: string): Macro {
+  return planDayMeals(data, key).reduce((a, m, j) => (planEaten(data, key, j) ? addM(a, macroOf(m.items)) : a), Z());
+}
+
+export const toggleOffice = (data: Data, weekday: number): Data => {
+  const plan = planOf(data);
+  const office = plan.office.slice();
+  office[weekday] = !office[weekday];
+  return { ...data, plan: { ...plan, office } };
+};
+
+export const suppTaken = (data: Data, key: string, id: string) => !!planOf(data).supps[key]?.[id];
+export const toggleSupp = (data: Data, key: string, id: string): Data => {
+  const plan = planOf(data);
+  return { ...data, plan: { ...plan, supps: { ...plan.supps, [key]: { ...(plan.supps[key] ?? {}), [id]: !suppTaken(data, key, id) } } } };
+};
+
+/** Malzeme miktarını okunur yazar: "3 adet (165 g)", "250 ml", "1,2 kg" */
+export function amountText(id: string, g: number, shop = false): string {
+  const f = PLAN_FOODS[id];
+  const r1 = (x: number) => (Math.round(x * 10) / 10).toLocaleString('tr-TR');
+  if (f.unit === 'ml') return shop && g >= 1000 ? `${r1(g / 1000)} L` : `${g} ml`;
+  if (f.unit && f.unitG) {
+    if (shop && ['adet', 'dilim', 'ölçek'].includes(f.unit)) return `${Math.ceil(g / f.unitG)} ${f.unit}`;
+    if (!shop) {
+      const n = g / f.unitG;
+      return `${Number.isInteger(n) ? n : r1(n)} ${f.unit} (${g} g)`;
+    }
+  }
+  return shop && g >= 1000 ? `${r1(g / 1000)} kg` : `${g} g`;
+}
+
+const SHOP_GROUPS: [string, string[]][] = [
+  ['Protein', ['tavuk', 'kiyma', 'somon', 'levrek', 'hamsi', 'ton', 'yumurta', 'yBeyaz', 'whey']],
+  ['Süt ürünleri', ['sut', 'suzme', 'yogurt', 'kefir', 'ayran', 'lor', 'beyazPeynir']],
+  ['Karbonhidrat ve bakliyat', ['yulaf', 'bulgur', 'pirinc', 'makarna', 'ekmek', 'patates', 'tPatates', 'mercimek', 'nohut', 'fasulye']],
+  ['Sebze ve meyve', ['domSal', 'salata', 'sebze', 'ispanak', 'brokoli', 'muz', 'elma', 'cilek', 'hurma']],
+  ['Diğer', ['zeytinyagi', 'chia', 'ceviz', 'badem', 'fistikEzme', 'zeytin', 'bal', 'salca']],
+];
+
+/** Haftalık alışveriş listesi: ev öğünleri, kutular ve ek öğünlerin 7 günlük toplamı (çiğ ağırlık; yemekhane hariç) */
+export function shoppingList(data: Data, key: string) {
+  const ws = weekStart(key);
+  const agg: Record<string, number> = {};
+  for (let i = 0; i < 7; i++) {
+    for (const m of planDayMeals(data, addDays(ws, i))) {
+      for (const [id, g] of m.items) if (!id.startsWith('ofis')) agg[id] = (agg[id] ?? 0) + g;
+    }
+  }
+  const checked = planOf(data).shop[ws] ?? {};
+  return SHOP_GROUPS.map(([title, ids]) => ({
+    title,
+    items: ids.filter((id) => agg[id]).map((id) => ({ id, name: PLAN_FOODS[id].n, amount: amountText(id, agg[id], true), checked: !!checked[id] })),
+  })).filter((g) => g.items.length);
+}
+export const toggleShopItem = (data: Data, key: string, id: string): Data => {
+  const plan = planOf(data);
+  const ws = weekStart(key);
+  const wk = plan.shop[ws] ?? {};
+  return { ...data, plan: { ...plan, shop: { ...plan.shop, [ws]: { ...wk, [id]: !wk[id] } } } };
+};
+export const clearShop = (data: Data, key: string): Data => {
+  const plan = planOf(data);
+  return { ...data, plan: { ...plan, shop: { ...plan.shop, [weekStart(key)]: {} } } };
+};
+
+/** Pazar hazırlığı özeti: pişirilecek miktarlar, kutular, gece yulafı ve yumurta sayısı */
+export function prepSummary(data: Data) {
+  const plan = boxPlan(data);
+  const cook: Record<string, number> = {};
+  const boxes: { day: string; t: string; name: string; store: string; freezer: boolean }[] = [];
+  for (const d of PREP_ORDER) {
+    for (const m of plan[d] ?? []) {
+      boxes.push({ day: WEEKDAYS[d], t: m.t.split(' ')[0].toLocaleLowerCase('tr-TR'), name: m.name, store: m.store ?? '', freezer: (m.store ?? '').startsWith('Dondurucu') });
+      for (const [id, g] of m.items) cook[id] = (cook[id] ?? 0) + g;
+    }
+  }
+  let oats = 0;
+  let eggs = 0;
+  for (const pair of WEEK_FIXED) for (const m of pair) {
+    if (m.prep === 'oats') oats++;
+    if (m.prep === 'egg') eggs += (m.items.find(([id]) => id === 'yumurta')?.[1] ?? 0) / (PLAN_FOODS.yumurta.unitG ?? 55);
+  }
+  const LINES: [string, string][] = [
+    ['tavuk', 'Tavuk göğsü (yarısı marine, yarısı köfte)'], ['somon', 'Somon'], ['tPatates', 'Tatlı patates'], ['bulgur', 'Bulgur'],
+    ['mercimek', 'Kırmızı mercimek (çorba)'], ['nohut', 'Nohut (haşlanmış)'], ['brokoli', 'Brokoli'], ['sebze', 'Fırın sebzesi'], ['salata', 'Yeşillik (yıka-kurut)'],
+  ];
+  const cookList = LINES.filter(([id]) => cook[id]).map(([id, name]) => ({
+    name, amount: cook[id] >= 1000 ? `${(Math.round(cook[id] / 100) / 10).toLocaleString('tr-TR')} kg` : `${cook[id]} g`,
+  }));
+  return { boxes, cookList, oats, eggs: Math.ceil(eggs), freezer: boxes.filter((b) => b.freezer).length };
+}
+
+/** Haftalık özet: günlük kcal, protein, lif; ortalama, tahmini harcama, açık ve beklenen kayıp */
+export function planWeekSummary(data: Data, key: string) {
+  const ws = weekStart(key);
+  const days = WEEKDAYS.map((name, i) => {
+    const k = addDays(ws, i);
+    return { key: k, name, kind: planDayKind(data, k), office: planOf(data).office[i], ...planDayTotal(data, k) };
+  });
+  const avg = days.reduce((s, d) => s + d.k, 0) / 7;
+  const tdee = calcGoals(data.profile).tdee;
+  const deficit = tdee - avg;
+  return { days, avg, tdee, deficit, weeklyLoss: (deficit * 7) / 7700 };
+}

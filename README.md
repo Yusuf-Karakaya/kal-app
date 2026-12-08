@@ -99,6 +99,20 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
   - Kalori (MET), su hedefi ve kas haritası yalnızca "Gittim" işaretlenince hesaba katılır; ileri bir tarih "gittim"
     olarak işaretlenemez.
 
+### Haftalık diyet planı (Plan sekmesi)
+Önceki "Haftalık diyet planı" uygulamasındaki özellikler bu uygulamaya taşındı:
+- **Gün:** 7 günlük öğün planı; her öğünün malzemeleri gram/adet olarak, kcal, protein, karbonhidrat, yağ ve **lif** değeriyle.
+  "Yedim" kutusu öğünü Bugün sekmesindeki kayıtlara ekler (işaret kaldırılınca çıkarır). Takviyeler (D vitamini, Omega-3,
+  magnezyum) günlük işaretlenir.
+- **Gün türü:** Antrenman programından ve düzenli aktivitelerden gelir. Antrenman günü whey + muz, basketbol günü öncesi
+  muz + hurma, sonrası whey + süt eklenir.
+- **Ofis günleri:** İşaretlenen günde öğle yemekhanede (tabak kuralıyla); diğer öğle ve akşamlar pazar hazırlığı kutularından.
+- **Hazırlık:** Pazar günü pişirilecek miktarlar (çiğ ağırlık), hangi kutunun hangi gün yeneceği ve buzdolabı/dondurucu
+  ayrımı, adım adım akış, saklama kuralları.
+- **Alışveriş:** Haftalık alışveriş listesi (7 günlük toplam, gruplu); işaretler o hafta için saklanır.
+- **Hafta:** Günlük kcal/protein/lif, haftalık ortalama, tahmini harcama, açık ve beklenen kilo kaybı; takviye zamanlaması
+  ve diyet kuralları.
+
 ### Vücut: kas haritası ve vücut prototipi (Vücut sekmesi)
 - **Hangi kasları geliştiriyorsun:** her kettlebell hareketi çalıştırdığı kaslara eşlenir (ana kas 1,
   yardımcı kas 0,5). Yaptığın setlerden 15 kas grubu için haftalık **etkili set** hesaplanır ve kas
@@ -178,6 +192,7 @@ mobile/
     foods_brands.ts          Türk markalarının paket ürünleri (Open Food Facts verisiyle)
     foods_chains.ts          zincir restoran ürünleri (zincirlerin besin değeri tabloları)
     foods_gen.ts             tarif şablonlarından üretilmiş ~2500 yemek (tools/gen_foods.py ile yeniden üretilir)
+    plan.ts                  haftalık diyet planı: öğünler, kutular, alışveriş listesi, takviyeler
     parse.ts                 Türkçe doğal dil ayrıştırıcı
     model.ts                 veri modeli, hedef ve makro hesapları, kayıt işlemleri
     insights.ts              kilo trendi, harcama tahmini, seriler, öneriler

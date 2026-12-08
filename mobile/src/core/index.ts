@@ -5,3 +5,4 @@ export * from './model';
 export * from './insights';
 export * from './workout';
 export * from './body';
+export * from './plan';

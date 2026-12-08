@@ -468,6 +468,7 @@ function render() {
   if ($('#view-progress').classList.contains('active')) renderProgress();
   if ($('#view-workout').classList.contains('active')) renderWorkout();
   if ($('#view-body').classList.contains('active')) renderBody();
+  if ($('#view-plan').classList.contains('active')) renderPlan();
 }
 
 /* ================== Bildirimler ================== */
@@ -820,6 +821,142 @@ function heatColors() {
   };
 }
 
+/* ================== Haftalık diyet planı ================== */
+let plKey = K.todayKey();
+let plTab = 'gun';
+const PL_KIND_ICON = { kb: '🏋️', basket: '🏀', rest: '🚶' };
+
+function renderPlan() {
+  const ws = K.weekStart(plKey);
+  const we = K.addDays(ws, 6);
+  const d = (k, o) => K.keyToDate(k).toLocaleDateString('tr-TR', o);
+  $('#plWeek').textContent = `${d(ws, { day: 'numeric' })}–${d(we, { day: 'numeric', month: 'short' })}`;
+  const w = K.planWeekSummary(data, plKey);
+  $('#plSub').textContent = `Plan ortalaması ~${fmt(w.avg)} kcal/gün · tahmini harcama ${fmt(w.tdee)} kcal`;
+  $$('#plTabs button').forEach((b) => { b.classList.toggle('on', b.dataset.pt === plTab); b.setAttribute('aria-pressed', String(b.dataset.pt === plTab)); });
+  $('#plView').innerHTML = { gun: planDayHtml, hazirlik: planPrepHtml, liste: planShopHtml, hafta: planWeekHtml }[plTab]();
+}
+
+function planDayHtml() {
+  const tk = K.todayKey();
+  const ws = K.weekStart(plKey);
+  const office = K.planOf(data).office;
+  let h = `<nav class="rail" aria-label="Günler">${K.WEEKDAYS.map((name, i) => {
+    const key = K.addDays(ws, i);
+    const kind = K.planDayKind(data, key);
+    return `<button type="button" class="wday${key === tk ? ' today' : ''}" data-pk="${key}" aria-pressed="${key === plKey}">${['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'][i]}
+      <small>${PL_KIND_ICON[kind]} ${office[i] ? 'ofis' : 'ev'}</small></button>`;
+  }).join('')}</nav>`;
+  const i = K.weekdayOf(plKey);
+  const meals = K.planDayMeals(data, plKey);
+  const tot = K.planDayTotal(data, plKey);
+  const eaten = K.planEatenTotal(data, plKey);
+  const future = plKey > tk;
+  h += `<div class="card">
+    <div class="card-head"><h2>${K.WEEKDAYS[i]} · ${K.PLAN_DAY_LABEL[K.planDayKind(data, plKey)].toLocaleLowerCase('tr-TR')}</h2>
+      <label class="pl-office"><input type="checkbox" data-office="${i}" ${office[i] ? 'checked' : ''} /> Ofis günü</label></div>
+    <div class="pl-big">${fmt(eaten.k)} <span>/ ${fmt(tot.k)} kcal</span></div>
+    <div class="pl-bar"><i style="width:${Math.min(100, (eaten.k / tot.k) * 100)}%"></i></div>
+    <p class="pl-macros"><b>${fmt(tot.p)} g</b> protein · <b>${fmt(tot.c)} g</b> karb · <b>${fmt(tot.f)} g</b> yağ · <b>${fmt(tot.l)} g</b> lif</p>
+    <p class="hint">${future ? 'Gelecek gün: o gün geldiğinde "yedim" diye işaretleyebilirsin.' : 'Yediğin öğünü işaretle; Bugün sekmesindeki kayıtlara kendiliğinden eklenir.'}</p>
+  </div>`;
+  h += meals.map((m, j) => {
+    const x = K.macroOf(m.items);
+    const done = K.planEaten(data, plKey, j);
+    return `<div class="card pl-meal${done ? ' done' : ''}${m.extra ? ' extra' : ''}">
+      <label class="pl-mhead"><span><small>${esc(m.t)}</small><b>${esc(m.name)}</b></span>
+        <input type="checkbox" data-pmeal="${j}" ${done ? 'checked' : ''} ${future ? 'disabled' : ''} aria-label="${esc(m.name)} yendi" /></label>
+      <ul class="pl-items">${m.items.map(([id, g]) => `<li><span>${esc(K.PLAN_FOODS[id].n)}</span><span>${esc(K.amountText(id, g))}</span></li>`).join('')}</ul>
+      <div class="pl-mini">${fmt(x.k)} kcal · P ${fmt(x.p)} · K ${fmt(x.c)} · Y ${fmt(x.f)} · Lif ${fmt(x.l)}${m.sup ? ' · <em>+ D vit, Omega-3</em>' : ''}</div>
+      ${m.store ? `<div class="pl-store">📦 ${esc(m.store)}${m.note ? ' · ' + esc(m.note) : ''}</div>` : ''}
+    </div>`;
+  }).join('');
+  if (office[i]) h += `<div class="card"><h2>Yemekhane tabak kuralı</h2><ul class="pl-rules">${K.OFFICE_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  h += `<div class="card"><h2>Takviyeler</h2>${K.DAILY_SUPPS.map((id) => {
+    const s = K.SUPPLEMENTS.find((x) => x.id === id);
+    return `<label class="pl-chk"><span><b>${esc(s.name)}</b><small>${esc(s.when)}</small></span>
+      <input type="checkbox" data-supp="${id}" ${K.suppTaken(data, plKey, id) ? 'checked' : ''} ${future ? 'disabled' : ''} /></label>`;
+  }).join('')}</div>`;
+  return h;
+}
+
+function planPrepHtml() {
+  const s = K.prepSummary(data);
+  return `<div class="card"><h2>Pazar hazırlığı</h2>
+    <div class="stats pl-stats">
+      <div class="stat"><strong>${s.boxes.length}</strong><span>kutu</span></div>
+      <div class="stat"><strong>${s.freezer}</strong><span>dondurucuya</span></div>
+      <div class="stat"><strong>${s.oats}</strong><span>gece yulafı</span></div>
+      <div class="stat"><strong>${s.eggs}</strong><span>haşlanmış yumurta</span></div>
+    </div>
+    <p class="hint">Ofis günlerinde öğle yemekhanede; diğer tüm öğle ve akşamlar kutudan. Ofis günlerini Gün bölümünden değiştirirsen bu liste kendini günceller.</p></div>
+  <div class="card"><h2>Pişirilecekler (çiğ ağırlık)</h2><ul class="pl-items">${s.cookList.map((c) => `<li><span>${esc(c.name)}</span><b>${esc(c.amount)}</b></li>`).join('')}</ul>
+    <p class="hint">Tart, pişir, kutulara eşit böl. Kutu başına gramlar Gün bölümünde.</p></div>
+  <div class="card"><h2>Kutular</h2><ul class="pl-boxes">${s.boxes.map((b) => `<li><span><b>${esc(b.day)} ${esc(b.t)}</b><small>${esc(b.name)}</small></span><em class="${b.freezer ? 'frz' : ''}">${esc(b.store)}</em></li>`).join('')}</ul></div>
+  <div class="card"><h2>Akış</h2><ol class="pl-steps">${K.PREP_STEPS.map(([t, x]) => `<li><b>${esc(t)}</b><span>${esc(x)}</span></li>`).join('')}</ol></div>
+  <div class="card"><h2>Saklama</h2><ul class="pl-rules">${K.STORAGE_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+}
+
+function planShopHtml() {
+  const groups = K.shoppingList(data, plKey);
+  const all = groups.flatMap((g) => g.items);
+  const done = all.filter((x) => x.checked).length;
+  return `<div class="card"><div class="card-head"><h2>Haftalık alışveriş listesi</h2><span class="muted">${done}/${all.length}</span></div>
+    <p class="hint">Ev öğünleri, kutular ve ek öğünler için 7 günlük toplam (çiğ ağırlık). Yemekhane öğünleri hariç. İşaretler bu hafta için saklanır.</p>
+    ${groups.map((g) => `<h3 class="pl-h">${esc(g.title)}</h3><ul class="pl-shop">${g.items.map((it) => `<li><label><input type="checkbox" data-shop="${it.id}" ${it.checked ? 'checked' : ''} /> <span>${esc(it.name)}</span></label><b>${esc(it.amount)}</b></li>`).join('')}</ul>`).join('')}
+    ${done ? '<button type="button" class="btn ghost small" id="plShopClear">İşaretleri temizle</button>' : ''}</div>`;
+}
+
+function planWeekHtml() {
+  const w = K.planWeekSummary(data, plKey);
+  return `<div class="card"><h2>Haftalık özet</h2>
+    <table class="pl-table"><thead><tr><th>Gün</th><th>Tür</th><th>kcal</th><th>P</th><th>Lif</th></tr></thead><tbody>
+    ${w.days.map((d) => `<tr data-pgo="${d.key}"><td>${esc(d.name)}</td><td>${PL_KIND_ICON[d.kind]}${d.office ? ' ofis' : ''}</td><td>${fmt(d.k)}</td><td>${fmt(d.p)}</td><td>${fmt(d.l)}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="stats pl-stats">
+      <div class="stat"><strong>${fmt(w.avg)}</strong><span>kcal ort.</span></div>
+      <div class="stat"><strong>${fmt(w.tdee)}</strong><span>tahmini harcama</span></div>
+      <div class="stat"><strong>${fmt(w.deficit)}</strong><span>günlük açık</span></div>
+      <div class="stat"><strong>${fmt1(w.weeklyLoss)}</strong><span>kg/hafta beklenen</span></div>
+    </div>
+    <p class="hint">Satıra dokununca o günün planı açılır. Gün türü Antrenman sekmesindeki programdan ve düzenli aktivitelerden (ör. Salı basketbol) gelir; ek öğünler buna göre eklenir. Harcama Ayarlar'daki profilinden hesaplanır.</p></div>
+  <div class="card"><h2>Takviye zamanlaması</h2>${K.SUPPLEMENTS.map((s) => `<div class="pl-sup"><b>${esc(s.name)}</b> — ${esc(s.when)}<p>${esc(s.why)}</p></div>`).join('')}</div>
+  <div class="card"><h2>Kurallar</h2><ul class="pl-rules">${K.DIET_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+}
+
+function bindPlan() {
+  $('#plTabs').onclick = (e) => {
+    const b = e.target.closest('[data-pt]');
+    if (!b) return;
+    plTab = b.dataset.pt;
+    renderPlan();
+  };
+  $('#plPrev').onclick = () => { plKey = K.addDays(plKey, -7); renderPlan(); };
+  $('#plNext').onclick = () => { plKey = K.addDays(plKey, 7); renderPlan(); };
+  $('#plView').addEventListener('click', (e) => {
+    const day = e.target.closest('[data-pk]');
+    if (day) { plKey = day.dataset.pk; renderPlan(); return; }
+    const row = e.target.closest('[data-pgo]');
+    if (row) { plKey = row.dataset.pgo; plTab = 'gun'; renderPlan(); window.scrollTo(0, 0); return; }
+    if (e.target.closest('#plShopClear')) { commit(K.clearShop(data, plKey)); renderPlan(); }
+  });
+  $('#plView').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.pmeal != null) {
+      const j = Number(t.dataset.pmeal);
+      const was = K.planEaten(data, plKey, j);
+      commit(K.togglePlanMeal(data, plKey, j), was ? 'Öğün günlükten çıkarıldı' : 'Öğün günlüğe eklendi');
+    } else if (t.dataset.office != null) {
+      commit(K.toggleOffice(data, Number(t.dataset.office)), t.checked ? 'Ofis günü: öğle yemekhanede' : 'Ev günü: öğle kutudan');
+    } else if (t.dataset.supp) {
+      commit(K.toggleSupp(data, plKey, t.dataset.supp));
+    } else if (t.dataset.shop) {
+      commit(K.toggleShopItem(data, plKey, t.dataset.shop));
+    } else return;
+    renderPlan();
+  });
+}
+
 function renderBody() {
   const comp = K.composition(data);
   const week = K.weekVolume(data);
@@ -989,6 +1126,7 @@ function switchTab(view) {
   if (view === 'settings') renderSettings();
   if (view === 'workout') { wkKey = K.todayKey(); renderWorkout(); }
   if (view === 'body') renderBody();
+  if (view === 'plan') { plKey = K.todayKey(); renderPlan(); }
   window.scrollTo(0, 0);
 }
 
@@ -1355,6 +1493,7 @@ async function init() {
   bindEvents();
   bindWorkout();
   bindBody();
+  bindPlan();
   bindActivitiesSettings();
   renderDrinks();
   render();

@@ -543,3 +543,47 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 
 /* Kilit ekranı açıkken çıkan onay/parola pencereleri kilidin üstünde olmalı ("Parolamı unuttum") */
 #confirmBox, #pwBox { z-index: 70; }
+
+/* ---------- Haftalık plan ---------- */
+.pl-office { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+.pl-big { font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pl-big span { font-size: 1rem; color: var(--muted); font-weight: 500; }
+.pl-bar { height: 8px; border-radius: 4px; background: var(--sunk); overflow: hidden; margin: 8px 0 10px; }
+.pl-bar i { display: block; height: 100%; background: var(--leaf); border-radius: 4px; }
+.pl-macros { margin: 0 0 6px; font-size: .9rem; color: var(--muted); }
+.pl-macros b { color: var(--text); }
+.pl-meal.done { border-color: var(--leaf); background: var(--leaf-soft, var(--card)); }
+.pl-meal.extra { border-style: dashed; }
+.pl-mhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; cursor: pointer; }
+.pl-mhead small { display: block; color: var(--muted); font-size: .78rem; }
+.pl-mhead b { font-size: 1rem; }
+.pl-mhead input, .pl-chk input, .pl-shop input { width: 22px; height: 22px; accent-color: var(--leaf); flex: none; }
+.pl-items, .pl-shop, .pl-boxes, .pl-rules { list-style: none; margin: 8px 0 0; padding: 0; }
+.pl-items li, .pl-shop li, .pl-boxes li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: .92rem; }
+.pl-items li span:last-child { color: var(--muted); white-space: nowrap; }
+.pl-items li b, .pl-shop li b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-mini { margin-top: 8px; font-size: .82rem; color: var(--muted); }
+.pl-store { margin-top: 6px; font-size: .82rem; color: var(--muted); }
+.pl-chk { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
+.pl-chk:last-child { border-bottom: 0; }
+.pl-chk small { display: block; color: var(--muted); font-size: .8rem; }
+.pl-shop label { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+.pl-shop input:checked + span { text-decoration: line-through; color: var(--muted); }
+.pl-h { margin: 14px 0 0; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pl-boxes li span { display: flex; flex-direction: column; min-width: 0; }
+.pl-boxes small { color: var(--muted); font-size: .82rem; }
+.pl-boxes em { font-style: normal; font-size: .78rem; color: var(--muted); text-align: right; flex: none; max-width: 42%; }
+.pl-boxes em.frz { color: var(--water); }
+.pl-steps { margin: 0; padding-left: 0; list-style: none; }
+.pl-steps li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: .9rem; }
+.pl-steps li:last-child { border-bottom: 0; }
+.pl-rules li { padding: 5px 0 5px 16px; position: relative; font-size: .92rem; }
+.pl-rules li::before { content: "•"; position: absolute; left: 3px; color: var(--leaf); }
+.pl-stats { grid-template-columns: repeat(2, 1fr); margin: 6px 0 8px; }
+.pl-table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+.pl-table th, .pl-table td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.pl-table th { color: var(--muted); font-weight: 600; font-size: .78rem; }
+.pl-table tbody tr { cursor: pointer; }
+.pl-sup { padding: 6px 0; font-size: .92rem; }
+.pl-sup p { margin: 3px 0 0; color: var(--muted); font-size: .84rem; }
+@media (min-width: 560px) { .pl-stats { grid-template-columns: repeat(4, 1fr); } }

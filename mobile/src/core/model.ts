@@ -110,6 +110,13 @@ export interface Data {
   activities?: Activity[];
   /** Tarih -> aktivite kimliği -> yapıldı mı (tik) */
   activityLog?: Record<string, Record<string, boolean>>;
+  /** Haftalık diyet planı: ofis günleri, plandan yenen öğünler, takviyeler, alışveriş işaretleri (bkz. plan.ts) */
+  plan?: {
+    office: boolean[];
+    eaten: Record<string, Record<string, string>>;
+    supps: Record<string, Record<string, boolean>>;
+    shop: Record<string, Record<string, boolean>>;
+  };
 }
 
 export const DEFAULT_DATA: Data = {

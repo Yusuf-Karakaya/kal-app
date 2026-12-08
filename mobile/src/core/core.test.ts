@@ -285,7 +285,6 @@ test('son yenenler sıklığa göre', () => {
   assert.equal(r[0].count, 3);
 });
 
-console.log(`✓ toplam ${passed} test geçti`);
 
 test('porsiyon değiştirme ve öğün taşıma', () => {
   const k = '2026-01-01';
@@ -518,3 +517,65 @@ test('basketbol: önceki gün ve o gün plana göre, sonraki gün tike göre; gi
   // tekrar basınca plana döner
   assert.equal(programFor(tue, toggleActivitySkip(skip, tue, 'basketbol')).optional, true);
 });
+
+/* ---------- haftalık diyet planı ---------- */
+import {
+  planDayMeals, planDayKind, togglePlanMeal, planEaten, toggleOffice, shoppingList, toggleShopItem, prepSummary,
+  planWeekSummary, toggleSupp, suppTaken, weekdayOf, weekStart, removeEntry as removeEntryP,
+} from './index';
+
+test('plan: gün öğünleri, ofis günü ve gün türü', () => {
+  const d = structuredClone(DEFAULT_DATA);
+  const tue = '2026-11-10'; // Salı: basketbol
+  assert.equal(weekdayOf(tue), 1);
+  assert.equal(weekStart(tue), '2026-11-09');
+  assert.equal(planDayKind(d, tue), 'basket');
+  const meals = planDayMeals(d, tue);
+  assert.deepEqual(meals.map((m) => m.meal), ['kahvalti', 'ogle', 'ara', 'ara', 'ara', 'aksam']);
+  assert.ok(meals[1].box, 'ofis değilse öğle kutudan');
+  const off = toggleOffice(d, 1);
+  assert.equal(planDayMeals(off, tue)[1].office, true);
+  assert.equal(planDayKind(d, '2026-11-15'), 'rest'); // Pazar
+});
+
+test('plan: yedim kutusu günlüğe ekler ve geri alır', () => {
+  let d = structuredClone(DEFAULT_DATA);
+  const k = '2026-11-12';
+  d = togglePlanMeal(d, k, 0);
+  assert.equal(planEaten(d, k, 0), true);
+  const e = d.days[k].food[0];
+  assert.equal(e.meal, 'kahvalti');
+  assert.ok(e.cal > 300 && e.cal < 700, String(e.cal));
+  d = togglePlanMeal(d, k, 0);
+  assert.equal(planEaten(d, k, 0), false);
+  assert.equal(d.days[k].food.length, 0);
+  // Günlükten elle silinirse yenmemiş sayılır
+  d = togglePlanMeal(d, k, 2);
+  d = removeEntryP(d, k, 'food', d.days[k].food[0].id);
+  assert.equal(planEaten(d, k, 2), false);
+});
+
+test('plan: alışveriş listesi, hazırlık ve haftalık özet', () => {
+  let d = structuredClone(DEFAULT_DATA);
+  const k = '2026-11-11';
+  const list = shoppingList(d, k);
+  const protein = list.find((g) => g.title === 'Protein')!;
+  const tavuk = protein.items.find((i) => i.id === 'tavuk')!;
+  assert.match(tavuk.amount, /kg$/);
+  d = toggleShopItem(d, k, 'tavuk');
+  assert.equal(shoppingList(d, '2026-11-15').find((g) => g.title === 'Protein')!.items.find((i) => i.id === 'tavuk')!.checked, true);
+  assert.equal(shoppingList(d, '2026-11-16').find((g) => g.title === 'Protein')!.items.find((i) => i.id === 'tavuk')!.checked, false);
+  const prep = prepSummary(d);
+  assert.equal(prep.boxes.length, 14);
+  assert.equal(prep.oats, 3);
+  const off = toggleOffice(toggleOffice(d, 0), 2);
+  assert.equal(prepSummary(off).boxes.length, 12);
+  const w = planWeekSummary(d, k);
+  assert.equal(w.days.length, 7);
+  assert.ok(w.avg > 1800 && w.avg < 2600, String(w.avg));
+  assert.ok(w.days.every((x) => x.l > 25), 'lif günlük 25 g üstü');
+  d = toggleSupp(d, k, 'd3');
+  assert.equal(suppTaken(d, k, 'd3'), true);
+});
+
+console.log(`✓ toplam ${passed} test geçti`);
