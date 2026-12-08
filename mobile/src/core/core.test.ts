@@ -613,4 +613,34 @@ test('haftalık salon: program sırayla A/B', () => {
   assert.equal(gymProgramOf(d, '2026-11-13', 's2'), 'B');
 });
 
+
+/* ---------- öğle yemeği: kutu / yemekhane / dışarıda ---------- */
+import { setLunchMode, setOutPick, lunchModeOf, OUT_MENUS, planDayMeals as pdm, togglePlanMeal as tpm, planEaten as pe, toggleOffice as tof, shoppingList as shl } from './index';
+
+test('öğle yemeği gün gün değişir; dışarıda menü seçilir', () => {
+  let d = tof(structuredClone(DEFAULT_DATA), 1); // Salı ofis günü
+  const tue = '2026-11-10';
+  assert.equal(lunchModeOf(d, tue), 'office');
+  d = tpm(d, tue, 1); // yemekhane öğlesi yendi
+  assert.equal(d.days[tue].food.length, 1);
+  d = setLunchMode(d, tue, 'out');
+  assert.equal(d.days[tue].food.length, 0, 'öğle değişince eski kayıt çıkar');
+  assert.equal(pe(d, tue, 1), false);
+  let l = pdm(d, tue)[1];
+  assert.equal(l.out, true);
+  assert.equal(l.name, OUT_MENUS[0].name);
+  d = setOutPick(d, tue, 2);
+  l = pdm(d, tue)[1];
+  assert.equal(l.name, OUT_MENUS[2].name);
+  assert.equal(lunchModeOf(d, '2026-11-17'), 'office', 'sonraki salı yine haftalık düzen');
+  // Ev gününde dışarıda yenince alışverişten o kutunun malzemesi düşer
+  const before = shl(d, tue).flatMap((g) => g.items).find((i) => i.id === 'tavuk')!.amount;
+  const d2 = setLunchMode(d, '2026-11-11', 'out');
+  const after = shl(d2, tue).flatMap((g) => g.items).find((i) => i.id === 'tavuk')!.amount;
+  assert.notEqual(before, after);
+  // Haftalık düzene geri dönünce gün seçimi silinir
+  assert.equal(lunchModeOf(setLunchMode(d, tue, 'office'), tue), 'office');
+  assert.ok(OUT_MENUS.every((m) => { const k = m.items.length; return k > 0; }));
+});
+
 console.log(`✓ toplam ${passed} test geçti`);

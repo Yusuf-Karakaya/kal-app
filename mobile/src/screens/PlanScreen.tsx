@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  DAILY_SUPPS, DIET_RULES, Data, OFFICE_RULES, PLAN_DAY_LABEL, PLAN_FOODS, PREP_STEPS, PlanDayKind, STORAGE_RULES, SUPPLEMENTS,
+  DAILY_SUPPS, DIET_RULES, Data, LUNCH_LABEL, LUNCH_SHORT, LunchMode, OFFICE_RULES, OUT_MENUS, OUT_RULES, lunchModeOf, outPickOf, setLunchMode, setOutPick, PLAN_DAY_LABEL, PLAN_FOODS, PREP_STEPS, PlanDayKind, STORAGE_RULES, SUPPLEMENTS,
   WEEKDAYS, addDays, amountText, clearShop, fmt, fmt1, keyToDate, macroOf, planDayKind, planDayMeals, planDayTotal, planEaten,
   planEatenTotal, planOf, planWeekSummary, prepSummary, shoppingList, suppTaken, todayKey, toggleOffice, togglePlanMeal,
   toggleShopItem, toggleSupp, weekStart, weekdayOf,
@@ -116,7 +116,7 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
           return (
             <Pressable key={key} onPress={() => setKey(key)} style={[s.day, { borderColor: sel ? c.text : c.line, backgroundColor: sel ? c.text : c.card }]}>
               <Text style={{ color: sel ? c.bg : c.text, fontWeight: '800', fontSize: 12 }}>{SHORT[j]}</Text>
-              <Text style={{ color: sel ? c.bg : c.muted, fontSize: 10 }}>{KIND_ICON[planDayKind(data, key)]} {office[j] ? 'ofis' : 'ev'}</Text>
+              <Text style={{ color: sel ? c.bg : c.muted, fontSize: 10 }}>{KIND_ICON[planDayKind(data, key)]} {LUNCH_SHORT[lunchModeOf(data, key)]}</Text>
               {key === tk ? <View style={[s.dot, { backgroundColor: c.over }]} /> : null}
             </Pressable>
           );
@@ -128,7 +128,7 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Check on={office[i]} label="Ofis günü"
               onPress={() => commit(toggleOffice(data, i), office[i] ? 'Ev günü: öğle kutudan' : 'Ofis günü: öğle yemekhanede')} />
-            <Text style={{ color: c.muted, fontSize: 13 }}>Ofis</Text>
+            <Text style={{ color: c.muted, fontSize: 13 }}>Her hafta ofis</Text>
           </View>
         </View>
         <Text style={{ color: c.text, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
@@ -151,17 +151,19 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
               <Check on={done} disabled={future} label={`${m.name} yendi`}
                 onPress={() => commit(togglePlanMeal(data, k, j), done ? 'Öğün günlükten çıkarıldı' : 'Öğün günlüğe eklendi')} />
             </View>
+            {j === 1 && <LunchPicker data={data} commit={commit} k={k} />}
             <View>
               {m.items.map(([id, g]) => <Row key={id} left={PLAN_FOODS[id].n} right={amountText(id, g)} />)}
             </View>
             <Text style={{ color: c.muted, fontSize: 12 }}>
               {fmt(x.k)} kcal · P {fmt(x.p)} · K {fmt(x.c)} · Y {fmt(x.f)} · Lif {fmt(x.l)}{m.sup ? ' · + D vit, Omega-3' : ''}
             </Text>
-            {m.store ? <Text style={{ color: c.muted, fontSize: 12 }}>📦 {m.store}{m.note ? ` · ${m.note}` : ''}</Text> : null}
+            {m.store || m.note ? <Text style={{ color: c.muted, fontSize: 12 }}>{m.store ? `📦 ${m.store}` : '💡'}{m.note ? ` ${m.store ? '· ' : ''}${m.note}` : ''}</Text> : null}
           </Card>
         );
       })}
-      {office[i] ? <Card title="Yemekhane tabak kuralı"><Bullets items={OFFICE_RULES} /></Card> : null}
+      {lunchModeOf(data, k) === 'office' ? <Card title="Yemekhane tabak kuralı"><Bullets items={OFFICE_RULES} /></Card> : null}
+      {lunchModeOf(data, k) === 'out' ? <Card title="Dışarıda yerken"><Bullets items={OUT_RULES} /></Card> : null}
       <Card title="Takviyeler">
         {DAILY_SUPPS.map((id) => {
           const sp = SUPPLEMENTS.find((x) => x.id === id)!;
@@ -178,6 +180,31 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
         })}
       </Card>
     </>
+  );
+}
+
+const LUNCH_OPTS: { value: LunchMode; label: string }[] = (['box', 'office', 'out'] as LunchMode[]).map((v) => ({ value: v, label: LUNCH_LABEL[v] }));
+
+/** Öğle yemeği nerede: o gün için kutu / yemekhane / dışarıda; dışarıdaysa menü seçimi */
+function LunchPicker({ data, commit, k }: { data: Data; commit: (d: Data, msg?: string) => void; k: string }) {
+  const c = useTheme();
+  const lm = lunchModeOf(data, k);
+  const pick = outPickOf(data, k);
+  return (
+    <View style={{ gap: 6 }}>
+      <Segmented options={LUNCH_OPTS} value={lm} onChange={(v) => commit(setLunchMode(data, k, v), `Öğle: ${LUNCH_LABEL[v].toLocaleLowerCase('tr-TR')}`)} />
+      {lm === 'out' && OUT_MENUS.map((o, n) => {
+        const x = macroOf(o.items);
+        const on = n === pick;
+        return (
+          <Pressable key={o.name} onPress={() => commit(setOutPick(data, k, n))} accessibilityRole="radio" accessibilityState={{ checked: on }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 10, padding: 9, borderColor: on ? c.leaf : c.line, backgroundColor: on ? c.leafSoft : c.sunk }}>
+            <Text style={{ flex: 1, color: c.text, fontWeight: on ? '700' : '400' }}>{o.name}</Text>
+            <Text style={{ color: c.muted, fontSize: 12 }}>{fmt(x.k)} kcal · P {fmt(x.p)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -257,7 +284,7 @@ function WeekView({ data, k, open }: { data: Data; k: string; open: (k: string) 
         {w.days.map((d) => (
           <Pressable key={d.key} onPress={() => open(d.key)} style={[s.row, { borderColor: c.line }]}>
             <Text style={[s.cell, { flex: 2, color: c.text }]}>{d.name}</Text>
-            <Text style={[s.cell, { color: c.text }]}>{KIND_ICON[d.kind]}{d.office ? ' ofis' : ''}</Text>
+            <Text style={[s.cell, { color: c.text }]}>{KIND_ICON[d.kind]} {LUNCH_SHORT[d.lunch]}</Text>
             <Text style={[s.cell, { color: c.text }]}>{fmt(d.k)}</Text>
             <Text style={[s.cell, { color: c.text }]}>{fmt(d.p)}</Text>
             <Text style={[s.cell, { color: c.text }]}>{fmt(d.l)}</Text>

@@ -885,7 +885,7 @@ function planDayHtml() {
     const key = K.addDays(ws, i);
     const kind = K.planDayKind(data, key);
     return `<button type="button" class="wday${key === tk ? ' today' : ''}" data-pk="${key}" aria-pressed="${key === plKey}">${['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'][i]}
-      <small>${PL_KIND_ICON[kind]} ${office[i] ? 'ofis' : 'ev'}</small></button>`;
+      <small>${PL_KIND_ICON[kind]} ${K.LUNCH_SHORT[K.lunchModeOf(data, key)]}</small></button>`;
   }).join('')}</nav>`;
   const i = K.weekdayOf(plKey);
   const meals = K.planDayMeals(data, plKey);
@@ -894,7 +894,7 @@ function planDayHtml() {
   const future = plKey > tk;
   h += `<div class="card">
     <div class="card-head"><h2>${K.WEEKDAYS[i]} · ${K.PLAN_DAY_LABEL[K.planDayKind(data, plKey)].toLocaleLowerCase('tr-TR')}</h2>
-      <label class="pl-office"><input type="checkbox" data-office="${i}" ${office[i] ? 'checked' : ''} /> Ofis günü</label></div>
+      <label class="pl-office"><input type="checkbox" data-office="${i}" ${office[i] ? 'checked' : ''} /> Her hafta ofis</label></div>
     <div class="pl-big">${fmt(eaten.k)} <span>/ ${fmt(tot.k)} kcal</span></div>
     <div class="pl-bar"><i style="width:${Math.min(100, (eaten.k / tot.k) * 100)}%"></i></div>
     <p class="pl-macros"><b>${fmt(tot.p)} g</b> protein · <b>${fmt(tot.c)} g</b> karb · <b>${fmt(tot.f)} g</b> yağ · <b>${fmt(tot.l)} g</b> lif</p>
@@ -906,17 +906,35 @@ function planDayHtml() {
     return `<div class="card pl-meal${done ? ' done' : ''}${m.extra ? ' extra' : ''}">
       <label class="pl-mhead"><span><small>${esc(m.t)}</small><b>${esc(m.name)}</b></span>
         <input type="checkbox" data-pmeal="${j}" ${done ? 'checked' : ''} ${future ? 'disabled' : ''} aria-label="${esc(m.name)} yendi" /></label>
+      ${j === 1 ? lunchPickerHtml() : ''}
       <ul class="pl-items">${m.items.map(([id, g]) => `<li><span>${esc(K.PLAN_FOODS[id].n)}</span><span>${esc(K.amountText(id, g))}</span></li>`).join('')}</ul>
       <div class="pl-mini">${fmt(x.k)} kcal · P ${fmt(x.p)} · K ${fmt(x.c)} · Y ${fmt(x.f)} · Lif ${fmt(x.l)}${m.sup ? ' · <em>+ D vit, Omega-3</em>' : ''}</div>
-      ${m.store ? `<div class="pl-store">📦 ${esc(m.store)}${m.note ? ' · ' + esc(m.note) : ''}</div>` : ''}
+      ${m.store || m.note ? `<div class="pl-store">${m.store ? '📦 ' + esc(m.store) : '💡'}${m.note ? (m.store ? ' · ' : ' ') + esc(m.note) : ''}</div>` : ''}
     </div>`;
   }).join('');
-  if (office[i]) h += `<div class="card"><h2>Yemekhane tabak kuralı</h2><ul class="pl-rules">${K.OFFICE_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  const lm = K.lunchModeOf(data, plKey);
+  if (lm === 'office') h += `<div class="card"><h2>Yemekhane tabak kuralı</h2><ul class="pl-rules">${K.OFFICE_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  if (lm === 'out') h += `<div class="card"><h2>Dışarıda yerken</h2><ul class="pl-rules">${K.OUT_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
   h += `<div class="card"><h2>Takviyeler</h2>${K.DAILY_SUPPS.map((id) => {
     const s = K.SUPPLEMENTS.find((x) => x.id === id);
     return `<label class="pl-chk"><span><b>${esc(s.name)}</b><small>${esc(s.when)}</small></span>
       <input type="checkbox" data-supp="${id}" ${K.suppTaken(data, plKey, id) ? 'checked' : ''} ${future ? 'disabled' : ''} /></label>`;
   }).join('')}</div>`;
+  return h;
+}
+
+/** Öğle yemeği nerede: bugün için kutu / yemekhane / dışarıda; dışarıdaysa menü seçimi */
+function lunchPickerHtml() {
+  const lm = K.lunchModeOf(data, plKey);
+  let h = `<div class="seg pl-lunch" role="group" aria-label="Öğle yemeği nerede">${['box', 'office', 'out'].map((v) =>
+    `<button type="button" data-lunch="${v}" class="${lm === v ? 'on' : ''}" aria-pressed="${lm === v}">${K.LUNCH_LABEL[v]}</button>`).join('')}</div>`;
+  if (lm === 'out') {
+    const pick = K.outPickOf(data, plKey);
+    h += `<div class="pl-outs" role="radiogroup" aria-label="Dışarıda ne yiyeceksin">${K.OUT_MENUS.map((o, n) => {
+      const x = K.macroOf(o.items);
+      return `<button type="button" role="radio" aria-checked="${n === pick}" data-outpick="${n}" class="${n === pick ? 'on' : ''}"><span>${esc(o.name)}</span><small>${fmt(x.k)} kcal · P ${fmt(x.p)}</small></button>`;
+    }).join('')}</div>`;
+  }
   return h;
 }
 
@@ -951,7 +969,7 @@ function planWeekHtml() {
   const w = K.planWeekSummary(data, plKey);
   return `<div class="card"><h2>Haftalık özet</h2>
     <table class="pl-table"><thead><tr><th>Gün</th><th>Tür</th><th>kcal</th><th>P</th><th>Lif</th></tr></thead><tbody>
-    ${w.days.map((d) => `<tr data-pgo="${d.key}"><td>${esc(d.name)}</td><td>${PL_KIND_ICON[d.kind]}${d.office ? ' ofis' : ''}</td><td>${fmt(d.k)}</td><td>${fmt(d.p)}</td><td>${fmt(d.l)}</td></tr>`).join('')}
+    ${w.days.map((d) => `<tr data-pgo="${d.key}"><td>${esc(d.name)}</td><td>${PL_KIND_ICON[d.kind]} ${K.LUNCH_SHORT[d.lunch]}</td><td>${fmt(d.k)}</td><td>${fmt(d.p)}</td><td>${fmt(d.l)}</td></tr>`).join('')}
     </tbody></table>
     <div class="stats pl-stats">
       <div class="stat"><strong>${fmt(w.avg)}</strong><span>kcal ort.</span></div>
@@ -978,7 +996,22 @@ function bindPlan() {
     if (day) { plKey = day.dataset.pk; renderPlan(); return; }
     const row = e.target.closest('[data-pgo]');
     if (row) { plKey = row.dataset.pgo; plTab = 'gun'; renderPlan(); window.scrollTo(0, 0); return; }
-    if (e.target.closest('#plShopClear')) { commit(K.clearShop(data, plKey)); renderPlan(); }
+    if (e.target.closest('#plShopClear')) { commit(K.clearShop(data, plKey)); renderPlan(); return; }
+    const lb = e.target.closest('[data-lunch]');
+    if (lb) {
+      e.preventDefault();
+      const had = K.planEaten(data, plKey, 1);
+      commit(K.setLunchMode(data, plKey, lb.dataset.lunch), `Öğle: ${K.LUNCH_LABEL[lb.dataset.lunch].toLocaleLowerCase('tr-TR')}${had ? ' (önceki öğle kaydı günlükten çıkarıldı)' : ''}`);
+      renderPlan();
+      return;
+    }
+    const op = e.target.closest('[data-outpick]');
+    if (op) {
+      e.preventDefault();
+      const had = K.planEaten(data, plKey, 1);
+      commit(K.setOutPick(data, plKey, Number(op.dataset.outpick)), had ? 'Menü değişti; önceki öğle kaydı günlükten çıkarıldı' : undefined);
+      renderPlan();
+    }
   });
   $('#plView').addEventListener('change', (e) => {
     const t = e.target;

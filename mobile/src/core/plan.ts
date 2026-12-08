@@ -56,6 +56,14 @@ export const PLAN_FOODS: Record<string, PlanFood> = {
   ofisSalata: { n: 'Salata + zeytinyağlı sebze', k: 60, p: 1.5, c: 6, f: 3.5, l: 2.5 },
   ofisCorba: { n: 'Mercimek/sebze çorbası (1 kase)', k: 55, p: 3, c: 8, f: 1.5, l: 2 },
   whey: { n: 'Whey protein', k: 400, p: 77, c: 10, f: 6, l: 0, unit: 'ölçek', unitG: 30 },
+  // Dışarıda öğle yemeği (lokanta/restoran porsiyonları, pişmiş)
+  disTavukDurum: { n: 'Tavuk dürüm (lavaş)', k: 210, p: 15, c: 22, f: 7, l: 1.5, unit: 'adet', unitG: 250 },
+  disLahmacun: { n: 'Lahmacun', k: 230, p: 11, c: 32, f: 7, l: 2, unit: 'adet', unitG: 130 },
+  disPiyaz: { n: 'Piyaz', k: 130, p: 6, c: 15, f: 5, l: 4 },
+  disSebzeYemegi: { n: 'Etli sebze yemeği (lokanta)', k: 95, p: 5, c: 7, f: 5.5, l: 2 },
+  disKuruFasulye: { n: 'Kuru fasulye (lokanta)', k: 130, p: 7, c: 17, f: 4, l: 5.5 },
+  disBowl: { n: 'Tavuklu salata / bowl (sos ayrı)', k: 110, p: 11, c: 7, f: 4.5, l: 2.5 },
+  disBalik: { n: 'Izgara balık (pişmiş)', k: 160, p: 24, c: 0, f: 7, l: 0 },
 };
 
 export interface PlanMeal {
@@ -73,6 +81,8 @@ export interface PlanMeal {
   note?: string;
   extra?: boolean;
   office?: boolean;
+  /** Dışarıda yenen öğle yemeği */
+  out?: boolean;
   box?: string;
 }
 
@@ -106,6 +116,30 @@ export const BOX_ORDER = ['somon', 'tavukTP', 'kofte', 'somon', 'corba', 'tavukT
 
 /** Ofis günü öğle yemekhanede (tahmini; seçimi tabak kuralına göre yap) */
 export const OFFICE_LUNCH: FixedMeal = { t: 'Öğle · Yemekhane', name: 'Izgara protein + 1 kepçe pilav + salata', items: [['ofisProtein', 180], ['ofisPilav', 150], ['ofisSalata', 200]] };
+/** Dışarıda öğle yemeği: plana uyan menüler (birini seçersin, kalori ve miktarlar ona göre hesaplanır) */
+export const OUT_MENUS: { name: string; items: PlanItem[]; note?: string }[] = [
+  { name: 'Izgara köfte/tavuk şiş + salata + ayran', items: [['ofisProtein', 180], ['ofisSalata', 200], ['ayran', 300]], note: 'Lavaş/ekmek yerine salata; pilav istersen yarım porsiyon.' },
+  { name: 'Mercimek çorbası + ızgara + yarım pilav', items: [['ofisCorba', 250], ['ofisProtein', 150], ['ofisPilav', 100], ['ofisSalata', 150]] },
+  { name: 'Tavuk dürüm + ayran + salata', items: [['disTavukDurum', 250], ['ayran', 300], ['ofisSalata', 100]], note: 'Patates kızartması ve soslu ekstra yok; mayonez yerine acı sos.' },
+  { name: 'Izgara köfte + piyaz', items: [['ofisProtein', 150], ['disPiyaz', 200], ['ofisSalata', 100]] },
+  { name: 'Esnaf lokantası: etli sebze + yoğurt + 1 dilim ekmek', items: [['disSebzeYemegi', 300], ['yogurt', 150], ['ekmek', 30]] },
+  { name: 'Kuru fasulye + yarım pilav + cacık', items: [['disKuruFasulye', 250], ['ofisPilav', 100], ['yogurt', 150]], note: 'Pilavın yarısını bırak; turşu serbest.' },
+  { name: 'Izgara balık + salata', items: [['disBalik', 200], ['ofisSalata', 250], ['ekmek', 30]] },
+  { name: 'Tavuklu salata / bowl', items: [['disBowl', 400], ['ekmek', 30]], note: 'Sosu ayrı iste, yarısını kullan.' },
+  { name: 'Lahmacun + bol salata + ayran', items: [['disLahmacun', 130], ['ofisSalata', 200], ['ayran', 300]], note: 'Tek lahmacun; ikinciyi istersen akşam karbonhidratını azalt.' },
+];
+export const OUT_RULES = [
+  'Önce proteini seç: ızgara tavuk, köfte, balık ya da kuşbaşı. Kızartma, kaşarlı ve kremalı yemekleri atla.',
+  'Karbonhidrat tek kaynak: pilav, ekmek ya da lavaştan yalnızca biri, yarım porsiyon.',
+  'Salata/söğüş tabağın yarısı olsun; sosu ayrı iste.',
+  'İçecek ayran, maden suyu ya da su. Tatlı ve şekerli içecek yok.',
+  'Menüde yoksa en yakınını seç ya da Bugün sekmesine yediğini yazarak ekle; kalorisi hesaplanır.',
+];
+export type LunchMode = 'box' | 'office' | 'out';
+export const LUNCH_LABEL: Record<LunchMode, string> = { box: 'Kutu', office: 'Yemekhane', out: 'Dışarıda' };
+/** Gün düğmesindeki kısa etiket */
+export const LUNCH_SHORT: Record<LunchMode, string> = { box: 'ev', office: 'ofis', out: 'dışarı' };
+
 export const OFFICE_RULES = [
   'Proteini 1,5 porsiyon al: ızgara/fırın tavuk, balık, et. Kızartma ve sulu-yağlı yemek yerine ızgarayı seç.',
   'Pilav VEYA ekmek; ikisini aynı öğünde alma. Bulgur ve kepekli makarna önce gelsin.',
@@ -175,8 +209,12 @@ export interface PlanState {
   supps: Record<string, Record<string, boolean>>;
   /** Hafta (Pazartesi tarihi) -> malzeme -> alındı */
   shop: Record<string, Record<string, boolean>>;
+  /** Tarih -> o günün öğle yemeği (haftalık ofis düzenini o gün için değiştirir) */
+  lunch?: Record<string, LunchMode>;
+  /** Tarih -> dışarıda seçilen menü sırası */
+  outPick?: Record<string, number>;
 }
-export const DEFAULT_PLAN: PlanState = { office: [false, false, false, false, false, false, false], eaten: {}, supps: {}, shop: {} };
+export const DEFAULT_PLAN: PlanState = { office: [false, false, false, false, false, false, false], eaten: {}, supps: {}, shop: {}, lunch: {}, outPick: {} };
 export const planOf = (data: Data): PlanState => ({ ...DEFAULT_PLAN, ...(data.plan ?? {}) });
 
 /* ---------- hesaplar ---------- */
@@ -228,7 +266,19 @@ export function planDayMeals(data: Data, key: string): PlanMeal[] {
   const [kah, ara] = WEEK_FIXED[i];
   const bx = boxPlan(data)[i];
   const office = planOf(data).office[i];
-  const lunch: PlanMeal = office ? { ...OFFICE_LUNCH, office: true, meal: 'ogle' } : bx[0];
+  const mode = lunchModeOf(data, key);
+  let lunch: PlanMeal;
+  if (mode === 'office') lunch = { ...OFFICE_LUNCH, office: true, meal: 'ogle' };
+  else if (mode === 'out') {
+    const o = OUT_MENUS[outPickOf(data, key)];
+    lunch = { t: 'Öğle · Dışarıda', name: o.name, items: o.items, note: o.note, out: true, meal: 'ogle' };
+  } else if (!office) lunch = bx[0];
+  else {
+    // Ofis günü evden kutu: hazırlıkta bu güne öğle kutusu yok; fazladan bir kutu gerekir
+    const b = BOXES.tavukTP;
+    lunch = { t: 'Öğle · Kutu', name: b.name, items: b.items, box: 'tavukTP', store: 'Fazladan kutu', note: 'Bu gün için öğle kutusu planlanmamıştı; hazırlıkta bir kutu fazla yap.', meal: 'ogle' };
+  }
+  if (!office && mode !== 'box') lunch = { ...lunch, note: [lunch.note, 'Bu günün öğle kutusu dolapta kalır; ertesi gün ya da akşam yiyebilirsin.'].filter(Boolean).join(' ') };
   const dinner = bx[bx.length - 1];
   const ex = EXTRAS[planDayKind(data, key)].map((m) => ({ ...m, extra: true, meal: 'ara' as Meal }));
   return [{ ...kah, meal: 'kahvalti' }, lunch, { ...ara, meal: 'ara' }, ...ex, dinner];
@@ -267,6 +317,33 @@ export function togglePlanMeal(data: Data, key: string, j: number): Data {
 /** Günlükte plandan eklenen öğünlerin toplamı (yenen) */
 export function planEatenTotal(data: Data, key: string): Macro {
   return planDayMeals(data, key).reduce((a, m, j) => (planEaten(data, key, j) ? addM(a, macroOf(m.items)) : a), Z());
+}
+
+/** O günün öğle yemeği nerede: kutu, yemekhane ya da dışarıda (gün için seçilmediyse haftalık ofis düzeni) */
+export function lunchModeOf(data: Data, key: string): LunchMode {
+  const plan = planOf(data);
+  return plan.lunch?.[key] ?? (plan.office[weekdayOf(key)] ? 'office' : 'box');
+}
+export const outPickOf = (data: Data, key: string) => Math.min(OUT_MENUS.length - 1, Math.max(0, planOf(data).outPick?.[key] ?? 0));
+
+/** Öğle öğünü değişince eski öğle kaydı günlükten çıkarılır (yenen içerik artık farklı) */
+function clearLunchEaten(data: Data, key: string): Data {
+  const LUNCH = 1;
+  if (!planEaten(data, key, LUNCH)) return data;
+  return togglePlanMeal(data, key, LUNCH);
+}
+export function setLunchMode(data: Data, key: string, mode: LunchMode): Data {
+  const next = clearLunchEaten(data, key);
+  const plan = planOf(next);
+  const lunch = { ...(plan.lunch ?? {}) };
+  if (mode === (plan.office[weekdayOf(key)] ? 'office' : 'box')) delete lunch[key];
+  else lunch[key] = mode;
+  return { ...next, plan: { ...plan, lunch } };
+}
+export function setOutPick(data: Data, key: string, n: number): Data {
+  const next = clearLunchEaten(data, key);
+  const plan = planOf(next);
+  return { ...next, plan: { ...plan, outPick: { ...(plan.outPick ?? {}), [key]: n } } };
 }
 
 export const toggleOffice = (data: Data, weekday: number): Data => {
@@ -311,6 +388,7 @@ export function shoppingList(data: Data, key: string) {
   const agg: Record<string, number> = {};
   for (let i = 0; i < 7; i++) {
     for (const m of planDayMeals(data, addDays(ws, i))) {
+      if (m.office || m.out) continue; // yemekhane ve dışarıda yenen öğünler alışverişe girmez
       for (const [id, g] of m.items) if (!id.startsWith('ofis')) agg[id] = (agg[id] ?? 0) + g;
     }
   }
@@ -363,7 +441,8 @@ export function planWeekSummary(data: Data, key: string) {
   const ws = weekStart(key);
   const days = WEEKDAYS.map((name, i) => {
     const k = addDays(ws, i);
-    return { key: k, name, kind: planDayKind(data, k), office: planOf(data).office[i], ...planDayTotal(data, k) };
+    const lunch = lunchModeOf(data, k);
+    return { key: k, name, kind: planDayKind(data, k), office: lunch === 'office', lunch, ...planDayTotal(data, k) };
   });
   const avg = days.reduce((s, d) => s + d.k, 0) / 7;
   const tdee = calcGoals(data.profile).tdee;

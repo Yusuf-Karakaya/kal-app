@@ -120,6 +120,8 @@ export interface Data {
     eaten: Record<string, Record<string, string>>;
     supps: Record<string, Record<string, boolean>>;
     shop: Record<string, Record<string, boolean>>;
+    lunch?: Record<string, 'box' | 'office' | 'out'>;
+    outPick?: Record<string, number>;
   };
 }
 

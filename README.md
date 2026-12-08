@@ -112,7 +112,11 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
   magnezyum) günlük işaretlenir.
 - **Gün türü:** Antrenman programından ve düzenli aktivitelerden gelir. Antrenman günü whey + muz, basketbol günü öncesi
   muz + hurma, sonrası whey + süt eklenir.
-- **Ofis günleri:** İşaretlenen günde öğle yemekhanede (tabak kuralıyla); diğer öğle ve akşamlar pazar hazırlığı kutularından.
+- **Ofis günleri ve öğle yemeği:** "Her hafta ofis" işaretli günlerde öğle varsayılan olarak yemekhanede (tabak kuralıyla); diğer
+  öğle ve akşamlar pazar hazırlığı kutularından. Öğle kartındaki **Kutu / Yemekhane / Dışarıda** seçimiyle o gün için değiştirilir.
+  **Dışarıda** seçilince plana uyan menülerden biri seçilir (ızgara + salata + ayran, çorba + ızgara + yarım pilav, tavuk dürüm,
+  esnaf lokantası, ızgara balık…); miktarlar, kalori ve dışarıda yerken kuralları gösterilir. Öğle değişince eski öğle kaydı
+  günlükten çıkarılır; dışarıda ya da yemekhanede yenen öğünler alışveriş listesine girmez.
 - **Hazırlık:** Pazar günü pişirilecek miktarlar (çiğ ağırlık), hangi kutunun hangi gün yeneceği ve buzdolabı/dondurucu
   ayrımı, adım adım akış, saklama kuralları.
 - **Alışveriş:** Haftalık alışveriş listesi (7 günlük toplam, gruplu); işaretler o hafta için saklanır.

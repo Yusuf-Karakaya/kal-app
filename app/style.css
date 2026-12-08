@@ -600,3 +600,8 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .gym-b { margin: 6px 0; font-size: .9rem; }
 .gym-b ul { margin: 4px 0 0; padding-left: 18px; }
 .gym-b li { padding: 2px 0; }
+.pl-lunch { margin: 10px 0 6px; }
+.pl-outs { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 6px; }
+.pl-outs button { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--line); background: var(--sunk); color: var(--text); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: .88rem; cursor: pointer; }
+.pl-outs button small { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-outs button.on { border-color: var(--leaf); background: var(--leaf-soft); font-weight: 650; }
