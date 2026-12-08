@@ -578,4 +578,39 @@ test('plan: alışveriş listesi, hazırlık ve haftalık özet', () => {
   assert.equal(suppTaken(d, k, 'd3'), true);
 });
 
+
+/* ---------- salon ve güne özel aktiviteler ---------- */
+import { addDayActivity, removeDayActivity, activitiesOn as actsOn, activityDone as actDone, gymProgramOf, setGymProgram, isDayActivity, planDayKind as pdk, programFor as pf } from './index';
+
+test('güne özel salon aktivitesi: ekle, tik, program, sil', () => {
+  let d = { ...structuredClone(DEFAULT_DATA), activities: [] };
+  const thu = '2026-11-12';
+  d = addDayActivity(d, thu, 'gym', 75, '', 'B');
+  const a = actsOn(d, thu)[0];
+  assert.equal(a.type, 'gym');
+  assert.equal(a.name, 'Salon antrenmanı');
+  assert.equal(isDayActivity(d, thu, a.id), true);
+  assert.equal(actDone(d, thu, a.id), true, 'geçmiş gün eklenince gittim sayılır');
+  assert.equal(gymProgramOf(d, thu, a.id), 'B');
+  assert.equal(actsOn(d, '2026-11-19').length, 0, 'haftaya tekrar etmez');
+  // Aynı gün kettlebell isteğe bağlı, bacaklar çıkar; plan ek öğünü whey
+  const p = pf(thu, d);
+  assert.equal(p.optional, true);
+  assert.equal(pdk(d, thu), 'kb');
+  d = setGymProgram(d, thu, a.id, 'free');
+  assert.equal(gymProgramOf(d, thu, a.id), 'free');
+  d = removeDayActivity(d, thu, a.id);
+  assert.equal(actsOn(d, thu).length, 0);
+  assert.equal(actDone(d, thu, a.id), false);
+});
+
+test('haftalık salon: program sırayla A/B', () => {
+  const d = { ...structuredClone(DEFAULT_DATA), activities: [
+    { id: 's1', name: 'Salon', type: 'gym' as const, day: 2, minutes: 70 },
+    { id: 's2', name: 'Salon', type: 'gym' as const, day: 4, minutes: 70 },
+  ] };
+  assert.equal(gymProgramOf(d, '2026-11-11', 's1'), 'A');
+  assert.equal(gymProgramOf(d, '2026-11-13', 's2'), 'B');
+});
+
 console.log(`✓ toplam ${passed} test geçti`);

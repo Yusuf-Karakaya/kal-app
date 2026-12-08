@@ -607,6 +607,8 @@ function addWaterMl(ml, key = viewKey) {
 
 /* ================== Antrenman (Kettlebell Haftası) ================== */
 let wkKey = K.todayKey();
+let actAdd = { open: false, type: 'gym', min: 75 };
+const ACT_DEFAULT_MIN = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, other: 60 };
 
 function wkRing(p) {
   const r = 22, c = 2 * Math.PI * r;
@@ -658,7 +660,29 @@ function renderWorkout() {
       <span class="act-box" aria-hidden="true">✓</span>
       <span class="act-text"><b>${ty.icon} ${esc(a.name)}</b><small>${a.minutes} dk · ${sub}</small></span>
     </label>
-    ${done ? '' : `<button type="button" class="btn ghost small act-skip" data-actskip="${esc(a.id)}">${skipped ? 'Plana geri al' : future ? 'Gitmeyeceğim' : 'Gitmedim'}</button>`}</div>`;
+    ${K.isDayActivity(data, wkKey, a.id)
+      ? `<button type="button" class="btn ghost small act-skip" data-actdel="${esc(a.id)}" aria-label="${esc(a.name)} sil">Sil</button>`
+      : done ? '' : `<button type="button" class="btn ghost small act-skip" data-actskip="${esc(a.id)}">${skipped ? 'Plana geri al' : future ? 'Gitmeyeceğim' : 'Gitmedim'}</button>`}</div>`;
+    if (a.type === 'gym' && !skipped) {
+      const gp = K.gymProgramOf(data, wkKey, a.id);
+      const prog = K.GYM_PROGRAMS[gp];
+      h += `<div class="gym-card"><div class="seg gym-seg" role="group" aria-label="Salon programı">${[['A', 'Salon A'], ['B', 'Salon B'], ['free', 'Serbest']].map(([v, l]) =>
+        `<button type="button" data-gym="${esc(a.id)}" data-gv="${v}" class="${gp === v ? 'on' : ''}" aria-pressed="${gp === v}">${l}</button>`).join('')}</div>
+        ${prog ? `${prog.blocks.map(([t, list]) => `<div class="gym-b"><b>${esc(t)}</b><ul>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}<p class="hint">${esc(prog.note)}</p>`
+          : '<p class="hint">Kendi programını yaptın; kalori ve kas haritası süreye göre hesaplanır.</p>'}</div>`;
+    }
+  }
+  // O güne tek seferlik aktivite ekleme ("bugün salona gittim")
+  if (!actAdd.open) {
+    h += `<button type="button" class="btn ghost small act-add" id="actAddOpen">+ Bu güne aktivite ekle</button>`;
+  } else {
+    const ty = K.ACTIVITY_TYPES[actAdd.type];
+    h += `<div class="card act-form"><h2>Bu güne aktivite ekle</h2>
+      <div class="chips">${Object.entries(K.ACTIVITY_TYPES).map(([k, t]) => `<button type="button" class="${k === actAdd.type ? 'on' : ''}" data-aat="${k}">${t.icon} ${esc(t.label)}</button>`).join('')}</div>
+      <div class="act-form-row"><label>Süre (dk) <input type="number" id="actAddMin" value="${actAdd.min}" min="10" max="300" inputmode="numeric" /></label>
+      ${actAdd.type === 'gym' ? `<label>Program <select id="actAddGym"><option value="A">Salon A</option><option value="B">Salon B</option><option value="free">Serbest</option></select></label>` : ''}</div>
+      <p class="hint">${wkKey <= K.todayKey() ? `"Gittim" olarak işaretlenir; ~${fmt(Math.round(ty.met * 3.5 * data.profile.weight / 200 * actAdd.min))} kcal yakılmış sayılır ve program buna göre düzenlenir.` : 'Gelecek bir gün: planlı olarak eklenir, o gün gelince işaretlersin.'} Yalnızca bu güne eklenir, haftaya tekrar etmez (her hafta olacaksa Ayarlar → Düzenli aktiviteler).</p>
+      <div class="act-form-row"><button type="button" class="btn" id="actAddGo">Ekle</button><button type="button" class="btn ghost" id="actAddCancel">Vazgeç</button></div></div>`;
   }
   if (p.notes && p.notes.length) {
     h += p.notes.map((n) => `<div class="insight info wk-note">${esc(n)}</div>`).join('');
@@ -751,7 +775,7 @@ function bindWorkout() {
   };
   $('#wkRail').onclick = (e) => {
     const b = e.target.closest('[data-wk]');
-    if (b) { wkKey = b.dataset.wk; renderWorkout(); }
+    if (b) { wkKey = b.dataset.wk; actAdd.open = false; renderWorkout(); }
   };
   $('#wkPrev').onclick = () => { wkKey = K.addDays(wkKey, -7); renderWorkout(); };
   $('#wkNext').onclick = () => {
@@ -762,11 +786,27 @@ function bindWorkout() {
   $('#wkView').addEventListener('change', (e) => {
     const cb = e.target.closest('[data-act]');
     if (!cb) return;
-    const a = (data.activities || []).find((x) => x.id === cb.dataset.act);
+    const a = K.activitiesOn(data, wkKey).find((x) => x.id === cb.dataset.act);
     const next = K.toggleActivity(data, wkKey, cb.dataset.act);
     commit(next, K.activityDone(next, wkKey, cb.dataset.act) ? `${a ? a.name : 'Aktivite'} işaretlendi; program buna göre düzenlendi` : 'İşaret kaldırıldı');
   });
   $('#wkView').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-actdel]');
+    if (del) { commit(K.removeDayActivity(data, wkKey, del.dataset.actdel), 'Aktivite silindi'); return; }
+    const g = e.target.closest('[data-gym]');
+    if (g) { commit(K.setGymProgram(data, wkKey, g.dataset.gym, g.dataset.gv)); return; }
+    if (e.target.closest('#actAddOpen')) { actAdd = { open: true, type: 'gym', min: 75 }; renderWorkout(); return; }
+    if (e.target.closest('#actAddCancel')) { actAdd.open = false; renderWorkout(); return; }
+    const at = e.target.closest('[data-aat]');
+    if (at) { actAdd.type = at.dataset.aat; actAdd.min = ACT_DEFAULT_MIN[at.dataset.aat] || 60; renderWorkout(); return; }
+    if (e.target.closest('#actAddGo')) {
+      const min = Number($('#actAddMin').value) || actAdd.min;
+      const gym = $('#actAddGym') ? $('#actAddGym').value : undefined;
+      const label = K.ACTIVITY_TYPES[actAdd.type].label;
+      actAdd.open = false;
+      commit(K.addDayActivity(data, wkKey, actAdd.type, min, '', gym), wkKey <= K.todayKey() ? `${label} eklendi ve işaretlendi` : `${label} o güne planlandı`);
+      return;
+    }
     const sb = e.target.closest('[data-actskip]');
     if (!sb) return;
     const id = sb.dataset.actskip;
@@ -1124,7 +1164,7 @@ function switchTab(view) {
   $('#topbar').hidden = view !== 'today';
   if (view === 'progress') renderProgress();
   if (view === 'settings') renderSettings();
-  if (view === 'workout') { wkKey = K.todayKey(); renderWorkout(); }
+  if (view === 'workout') { wkKey = K.todayKey(); actAdd.open = false; renderWorkout(); }
   if (view === 'body') renderBody();
   if (view === 'plan') { plKey = K.todayKey(); renderPlan(); }
   window.scrollTo(0, 0);

@@ -199,6 +199,7 @@ export const weekStart = (key: string) => addDays(key, -weekdayOf(key));
 export function planDayKind(data: Data, key: string): PlanDayKind {
   const basket = activitiesOn(data, key).some((a) => a.type === 'basketball' && !activitySkipped(data, key, a.id));
   if (basket) return 'basket';
+  if (activitiesOn(data, key).some((a) => a.type !== 'basketball' && !activitySkipped(data, key, a.id))) return 'kb';
   const p = programFor(key, data);
   return p.rest || p.light ? 'rest' : 'kb';
 }

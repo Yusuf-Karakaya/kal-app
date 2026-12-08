@@ -2,11 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import {
-  ACTIVITY_TYPES, Data, FOCUS_LABEL, Focus, PROGRESSION_NOTES, activitiesOn, activityDone, activityKcal, activitySkipped, addDays, burnedKcal,
+  ACTIVITY_TYPES, Activity, Data, FOCUS_LABEL, Focus, GYM_PROGRAMS, PROGRESSION_NOTES, activitiesOn, activityDone, activityKcal, activitySkipped,
+  addDayActivity, addDays, burnedKcal, gymProgramOf, isDayActivity, removeDayActivity, setGymProgram,
   dayProgress, exKey, fmt, keyToDate, programFor, programOf, resetWorkoutDay, todayKey, toggleActivity, toggleActivitySkip, toggleSet, videoUrl,
   weekProgress,
 } from '../data';
-import { Btn, Card, Segmented, styles as ui, useTheme } from '../ui';
+import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
+
+const ACT_DEFAULT_MIN: Record<Activity['type'], number> = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, other: 60 };
+const GYM_OPTS: { value: 'A' | 'B' | 'free'; label: string }[] = [{ value: 'A', label: 'Salon A' }, { value: 'B', label: 'Salon B' }, { value: 'free', label: 'Serbest' }];
 
 export interface RestTimer { end: number; total: number; label: string }
 interface Props { data: Data; commit: (d: Data, msg?: string) => void; startTimer: (t: RestTimer) => void }
@@ -16,6 +20,11 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
   const tk = todayKey();
   const [key, setKey] = useState(tk);
   const [openTip, setOpenTip] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [addType, setAddType] = useState<Activity['type']>('gym');
+  const [addMin, setAddMin] = useState('75');
+  const [addGym, setAddGym] = useState<'A' | 'B' | 'free'>('A');
+  useEffect(() => setAdding(false), [key]);
 
   const kb = data.kbWeight ?? 12;
   const week = weekProgress(data, key);
@@ -118,7 +127,8 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
         const future = key > tk;
         const kcal = done ? activityKcal(data, key) : Math.round((ty.met * 3.5 * data.profile.weight) / 200 * a.minutes);
         return (
-          <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View key={a.id} style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Pressable
             disabled={future || skipped}
             onPress={() => {
@@ -141,7 +151,9 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
               </Text>
             </View>
           </Pressable>
-          {!done && (
+          {isDayActivity(data, key, a.id) ? (
+            <Btn kind="ghost" label="Sil" onPress={() => commit(removeDayActivity(data, key, a.id), 'Aktivite silindi')} />
+          ) : !done && (
             <Btn kind="ghost" label={skipped ? 'Plana al' : future ? 'Gitmeyeceğim' : 'Gitmedim'}
               onPress={() => {
                 const next = toggleActivitySkip(data, key, a.id);
@@ -149,8 +161,58 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
               }} />
           )}
           </View>
+          {a.type === 'gym' && !skipped && (() => {
+            const gp = gymProgramOf(data, key, a.id);
+            const prog = gp === 'free' ? null : GYM_PROGRAMS[gp];
+            return (
+              <Card style={{ borderWidth: 1, borderColor: c.line }}>
+                <Segmented options={GYM_OPTS} value={gp} onChange={(v) => commit(setGymProgram(data, key, a.id, v))} />
+                {prog ? (
+                  <>
+                    {prog.blocks.map(([t, list]) => (
+                      <View key={t}>
+                        <Text style={{ color: c.text, fontWeight: '700' }}>{t}</Text>
+                        {list.map((x) => <Text key={x} style={{ color: c.text }}>• {x}</Text>)}
+                      </View>
+                    ))}
+                    <Text style={{ color: c.muted, fontSize: 12 }}>{prog.note}</Text>
+                  </>
+                ) : <Text style={{ color: c.muted, fontSize: 12 }}>Kendi programını yaptın; kalori ve kas haritası süreye göre hesaplanır.</Text>}
+              </Card>
+            );
+          })()}
+          </View>
         );
       })}
+      {!adding ? (
+        <Btn kind="ghost" label="+ Bu güne aktivite ekle" onPress={() => { setAdding(true); setAddType('gym'); setAddMin('75'); setAddGym('A'); }} />
+      ) : (
+        <Card title="Bu güne aktivite ekle">
+          <View style={ui.chips}>
+            {(Object.keys(ACTIVITY_TYPES) as Activity['type'][]).map((t) => (
+              <Btn key={t} kind={addType === t ? 'primary' : 'ghost'} label={`${ACTIVITY_TYPES[t].icon} ${ACTIVITY_TYPES[t].label}`}
+                onPress={() => { setAddType(t); setAddMin(String(ACT_DEFAULT_MIN[t])); }} />
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: c.muted }}>Süre (dk)</Text>
+            <Input value={addMin} onChangeText={setAddMin} keyboardType="number-pad" style={{ width: 80 }} />
+          </View>
+          {addType === 'gym' && <Segmented options={GYM_OPTS} value={addGym} onChange={setAddGym} />}
+          <Text style={{ color: c.muted, fontSize: 12 }}>
+            {key <= tk ? '"Gittim" olarak işaretlenir ve program buna göre düzenlenir.' : 'Gelecek gün: planlı eklenir, o gün gelince işaretlersin.'} Yalnızca bu güne eklenir; her hafta olacaksa Ayarlar → Düzenli aktiviteler.
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn label="Ekle" style={{ flex: 1 }} onPress={() => {
+              const label = ACTIVITY_TYPES[addType].label;
+              commit(addDayActivity(data, key, addType, Number(addMin) || ACT_DEFAULT_MIN[addType], '', addType === 'gym' ? addGym : undefined),
+                key <= tk ? `${label} eklendi ve işaretlendi` : `${label} o güne planlandı`);
+              setAdding(false);
+            }} />
+            <Btn kind="ghost" label="Vazgeç" style={{ flex: 1 }} onPress={() => setAdding(false)} />
+          </View>
+        </Card>
+      )}
       {(p.notes ?? []).map((n) => (
         <View key={n} style={[s.note, { backgroundColor: c.card, borderLeftColor: c.water }]}>
           <Text style={{ color: c.text, fontSize: 13, lineHeight: 19 }}>{n}</Text>

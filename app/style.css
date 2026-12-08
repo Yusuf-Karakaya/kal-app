@@ -587,3 +587,16 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .pl-sup { padding: 6px 0; font-size: .92rem; }
 .pl-sup p { margin: 3px 0 0; color: var(--muted); font-size: .84rem; }
 @media (min-width: 560px) { .pl-stats { grid-template-columns: repeat(4, 1fr); } }
+
+/* ---------- Güne aktivite ekleme ve salon programı ---------- */
+.act-add { margin: 4px 0 12px; }
+.act-form { margin: 8px 0 12px; }
+.act-form .chips button.on { border-color: var(--leaf); background: var(--leaf-soft); color: var(--leaf); font-weight: 700; }
+.act-form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; }
+.act-form-row label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+.act-form-row input, .act-form-row select { width: 120px; }
+.gym-card { margin: -2px 0 12px; padding: 10px 12px 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.gym-seg { margin: 0 0 8px; }
+.gym-b { margin: 6px 0; font-size: .9rem; }
+.gym-b ul { margin: 4px 0 0; padding-left: 18px; }
+.gym-b li { padding: 2px 0; }

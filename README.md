@@ -85,6 +85,12 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
     korunur (büyümez). Bacak kalınlaşsın istemeyen ama üst vücudu geliştirmek isteyenler için.
     Bacaklar toplam yağ oranı düştükçe incelir; bölgesel yağ yakmak mümkün değildir.
   - Program değişince önceki kayıtlar silinmez; kas haritası her iki programın setlerini de sayar.
+- **Salon ve güne özel aktiviteler:** Antrenman sekmesinde **+ Bu güne aktivite ekle** ile o güne salon, basketbol, koşu,
+  yüzme vb. eklenir. Bugün ya da geçmiş bir güne eklenen aktivite "gittim" olarak işaretlenir. Yalnızca o güne eklenir, haftaya
+  tekrar etmez ve **Sil** ile kaldırılır. Salon kartında **Salon A / Salon B / Serbest** programı seçilir. Seçilmezse haftanın
+  ilk salonu A, ikincisi B olur. Salon günü kettlebell isteğe bağlı olur, bacak ve sıçramalı hareketler çıkar. Ertesi gün
+  toparlanma hareketleri eklenir. Plan sekmesinde antrenman sonrası whey + muz eklenir; kalori ve kas haritası buna göre
+  hesaplanır. Her hafta tekrarlanan salon günü için Ayarlar → Düzenli aktiviteler'den "Salon" türü seçilir.
 - **Düzenli aktiviteler (ör. Salı basketbol antrenmanı):** Ayarlar → Düzenli aktiviteler'den ad, tür (basketbol,
   futbol, koşu, bisiklet, yüzme, diğer), gün ve süre düzenlenir. Antrenman sekmesinde o günün kartında
   **Gittim** (tik) ve **Gitmedim / Gitmeyeceğim** düğmeleri var. Aktivitenin performansını korumak için

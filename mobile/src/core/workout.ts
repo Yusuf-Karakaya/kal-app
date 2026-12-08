@@ -1,5 +1,5 @@
 // Kettlebell Haftası programı ve antrenman takibi (önceki "Kettlebell Haftası" uygulamasından taşındı)
-import { Activity, Data, addDays, keyToDate } from './model';
+import { Activity, Data, addDays, keyToDate, todayKey, uid } from './model';
 
 export interface Exercise {
   n: string;
@@ -209,9 +209,10 @@ export const PROGRESSION_NOTES = [
 export const programIndex = (key: string) => (keyToDate(key).getDay() + 6) % 7;
 /** Tarihe denk gelen program günü (veri verilirse seçili program odağına göre) */
 /** Tarihe denk gelen program günü; veri verilirse program odağı ve aktivitelere göre düzenlenir */
-export function programFor(key: string, data?: Pick<Data, 'programFocus'> & Partial<Pick<Data, 'activities' | 'activityLog'>>): WorkoutDay {
+export function programFor(key: string, data?: Pick<Data, 'programFocus'> & Partial<Pick<Data, 'activities' | 'activityLog' | 'extraActivities'>>): WorkoutDay {
   const base = programOf(data)[programIndex(key)];
-  return data && data.activities?.length ? adjustForActivities(data as Data, key, base) : base;
+  const any = !!data && (!!data.activities?.length || Object.keys(data.extraActivities ?? {}).length > 0);
+  return any ? adjustForActivities(data as Data, key, base) : base;
 }
 /** Set anahtarı. Üst vücut programının setleri "u" önekiyle saklanır; böylece program değişince eski kayıtlar karışmaz. */
 export const exKey = (bi: number, ei: number, data?: Pick<Data, 'programFocus'>) => `${focusOf(data) === 'upper' ? 'u' : ''}${bi}-${ei}`;
@@ -258,6 +259,7 @@ export interface ActivityType {
 
 export const ACTIVITY_TYPES: Record<Activity['type'], ActivityType> = {
   basketball: { label: 'Basketbol', icon: '🏀', met: 6.5, legLoad: true, upperSkill: true, muscles: { calves: 2, quads: 1, hamstrings: 1, glutes: 1 } },
+  gym: { label: 'Salon', icon: '🏋️', met: 5, legLoad: true, upperSkill: false, muscles: { quads: 3, hamstrings: 3, glutes: 3, chest: 3, upperback: 6, shoulders: 3, biceps: 1.5, triceps: 1.5, lowerback: 2, abs: 2 } },
   football: { label: 'Futbol', icon: '⚽', met: 7, legLoad: true, upperSkill: false, muscles: { calves: 1.5, quads: 1.5, hamstrings: 1.5, adductors: 1 } },
   running: { label: 'Koşu', icon: '🏃', met: 8.3, legLoad: true, upperSkill: false, muscles: { calves: 2, quads: 1, hamstrings: 1 } },
   cycling: { label: 'Bisiklet', icon: '🚴', met: 6.8, legLoad: true, upperSkill: false, muscles: { quads: 2, glutes: 1, calves: 1 } },
@@ -265,10 +267,71 @@ export const ACTIVITY_TYPES: Record<Activity['type'], ActivityType> = {
   other: { label: 'Diğer', icon: '⭐', met: 5, legLoad: false, upperSkill: false, muscles: {} },
 };
 
-/** O güne planlanmış aktiviteler */
-export function activitiesOn(data: Pick<Data, 'activities'>, key: string): Activity[] {
+/** O güne planlanmış (haftalık tekrarlı) ve yalnızca o güne eklenmiş aktiviteler */
+export function activitiesOn(data: Partial<Pick<Data, 'activities' | 'extraActivities'>>, key: string): Activity[] {
   const idx = programIndex(key);
-  return (data.activities ?? []).filter((a) => a.day === idx);
+  return [...(data.activities ?? []).filter((a) => a.day === idx), ...(data.extraActivities?.[key] ?? [])];
+}
+/** Bu aktivite yalnızca o güne mi eklendi (haftalık tekrar değil) */
+export const isDayActivity = (data: Pick<Data, 'extraActivities'>, key: string, id: string) => !!data.extraActivities?.[key]?.some((a) => a.id === id);
+
+/**
+ * Bir güne tek seferlik aktivite ekler ("bugün salona gittim"). Bugün ya da geçmiş bir günse
+ * "gittim" olarak işaretlenir; gelecek gün için planlı olarak eklenir.
+ */
+export function addDayActivity(data: Data, key: string, type: Activity['type'], minutes: number, name?: string, gym?: 'A' | 'B' | 'free'): Data {
+  const a: Activity = { id: 'x-' + uid(), name: (name ?? '').trim() || ACTIVITY_TYPES[type].label + (type === 'gym' ? ' antrenmanı' : ''), type, day: programIndex(key), minutes: Math.max(10, Math.min(300, Math.round(minutes) || 60)) };
+  let next: Data = { ...data, extraActivities: { ...(data.extraActivities ?? {}), [key]: [...(data.extraActivities?.[key] ?? []), a] } };
+  if (key <= todayKey()) next = setActivity(next, key, a.id, true);
+  if (type === 'gym' && gym) next = setGymProgram(next, key, a.id, gym);
+  return next;
+}
+/** Güne eklenen aktiviteyi siler */
+export function removeDayActivity(data: Data, key: string, id: string): Data {
+  const list = (data.extraActivities?.[key] ?? []).filter((a) => a.id !== id);
+  const extra = { ...(data.extraActivities ?? {}) };
+  if (list.length) extra[key] = list; else delete extra[key];
+  const next = setActivity({ ...data, extraActivities: extra }, key, id, undefined);
+  const gl = { ...(next.gymLog?.[key] ?? {}) };
+  delete gl[id];
+  return { ...next, gymLog: { ...(next.gymLog ?? {}), [key]: gl } };
+}
+
+/* ---------- Salon programları (önceki diyet planı uygulamasından) ---------- */
+export interface GymProgram { label: string; note: string; blocks: [string, string[]][] }
+export const GYM_PROGRAMS: Record<'A' | 'B', GymProgram> = {
+  A: {
+    label: 'Salon A · Full body',
+    note: 'Kuvveti korumak kalori açığında kas kaybını önler. Her hafta ağırlık ya da tekrar artır; son sette 1–2 tekrar yedekte kalsın.',
+    blocks: [
+      ['Isınma', ['5 dk bisiklet/yürüyüş', 'Kalça-omuz mobilite 5 dk', 'Squat ile 2 hafif ısınma seti']],
+      ['Ana', ['Back squat 4×6–8', 'Bench press 4×6–8', 'Barbell row 3×8–10', 'Romanian deadlift 3×8–10', 'Dumbbell shoulder press 3×10', 'Plank 3×45 sn']],
+      ['Bitiriş', ['10 dk eğimli yürüyüş (eğim %8–10, 5–5,5 km/s)']],
+    ],
+  },
+  B: {
+    label: 'Salon B · Full body',
+    note: 'Basketbol gününden bir önceki gün ağır bacak yapma; o hafta B gününü basketboldan uzak bir güne koy.',
+    blocks: [
+      ['Isınma', ['5 dk kürek/bisiklet', 'Dinamik esneme 5 dk']],
+      ['Ana', ['Trap bar / konvansiyonel deadlift 3×5', 'Incline dumbbell press 3×8–10', 'Barfiks veya lat pulldown 4×8', 'Bulgarian split squat 3×10/bacak', 'Face pull 3×15', 'Hanging knee raise 3×12']],
+      ['Bitiriş', ['10 dk eğimli yürüyüş']],
+    ],
+  },
+};
+/** O gün salonda hangi program yapıldı/yapılacak (seçilmediyse haftanın ilk salonu A, sonrakiler sırayla) */
+export function gymProgramOf(data: Data, key: string, id: string): 'A' | 'B' | 'free' {
+  const chosen = data.gymLog?.[key]?.[id];
+  if (chosen) return chosen;
+  const monday = addDays(key, -programIndex(key));
+  let n = 0;
+  for (let k = monday; k < key; k = addDays(k, 1)) {
+    n += activitiesOn(data, k).filter((a) => a.type === 'gym' && !activitySkipped(data, k, a.id)).length;
+  }
+  return n % 2 === 0 ? 'A' : 'B';
+}
+export function setGymProgram(data: Data, key: string, id: string, v: 'A' | 'B' | 'free'): Data {
+  return { ...data, gymLog: { ...(data.gymLog ?? {}), [key]: { ...(data.gymLog?.[key] ?? {}), [id]: v } } };
 }
 /**
  * Aktivite durumu: true = gitti (tik), false = gitmedi / gitmeyecek, undefined = planlı (gidileceği varsayılır).
@@ -376,8 +439,9 @@ export function adjustForActivities(data: Data, key: string, base: WorkoutDay): 
     const title = today.map((a) => a.name).join(', ');
     notes.push(day.rest
       ? `${title} günü: öncesinde 10 dk ısın, sonrasında dinlen.`
-      : `${title} günü: kettlebell'i sadece bu aktiviteden SONRA yap ya da hiç yapma. Öncesinde yaparsan kol, el ve bacak yorgunluğu şut isabetini ve sıçramanı düşürür.`
-        + (sk ? ' Kavrama, ön kol ve triseps hareketleri bu yüzden çıkarıldı; başa 10 dk ısınma eklendi.' : ''));
+      : sk
+        ? `${title} günü: kettlebell'i sadece bu aktiviteden SONRA yap ya da hiç yapma. Öncesinde yaparsan kol, el ve bacak yorgunluğu şut isabetini ve sıçramanı düşürür. Kavrama, ön kol ve triseps hareketleri bu yüzden çıkarıldı; başa 10 dk ısınma eklendi.`
+        : `${title} günü: asıl antrenmanın bu. Kettlebell bugün isteğe bağlı; yapacaksan hafif tut. Bacak ve sıçramalı hareketler çıkarıldı, kalan hareketlerden birer set düşüldü.`);
   } else if (yesterday.length && day.blocks && !day.rest) {
     each((x) => { if (LEG_PRIMARY.has(x.n) || BALLISTIC.has(x.n)) x.skip = true; });
     day.blocks.push(JSON.parse(JSON.stringify(RECOVERY_BLOCK)));
@@ -399,7 +463,7 @@ export function adjustForActivities(data: Data, key: string, base: WorkoutDay): 
   if (doneThisWeek && focusOf(data) === 'upper') {
     let changed = false;
     each((x) => { if (x.n === 'Goblet Squat (hafif)' && !x.skip) { x.skip = true; changed = true; } });
-    if (changed) notes.push('Bu hafta basketbol bacaklarını yeterince çalıştırdı: bacak koruma squat’ı atlandı.');
+    if (changed) notes.push('Bu hafta yaptığın aktivite (basketbol, salon vb.) bacaklarını yeterince çalıştırdı: bacak koruma squat’ı atlandı.');
   }
   if (!notes.length) return base;
   day.notes = notes;
