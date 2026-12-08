@@ -701,4 +701,34 @@ test('alışveriş listesine kendi ürünleri', () => {
   assert.equal(customShop(d, k).length, 0);
 });
 
+
+/* ---------- antrenman günü hedef artışı ---------- */
+import { goalsOn, trainingBoost, toggleSet as tset, toggleActivitySkip as tskip, addDayActivity as ada, todayKey as tdk, weekStart as wst, addDays as adk } from './index';
+
+test('antrenman günü kalori ve protein hedefi artar', () => {
+  const base = { ...structuredClone(DEFAULT_DATA), activities: [] as any[] };
+  base.profile.weight = 90;
+  const futureMon = adk(wst(tdk()), 7); // gelecek pazartesi: kettlebell günü
+  const futureSun = adk(futureMon, 6); // pazar: dinlenme
+  const g = goalsOn(base, futureMon);
+  assert.ok(g.cal - base.goals.cal >= 150 && g.cal - base.goals.cal <= 450, String(g.cal - base.goals.cal));
+  assert.equal(g.p - base.goals.p, 25);
+  assert.equal(Math.round((g.cal - base.goals.cal - 25 * 4) / 4), g.c - base.goals.c);
+  assert.equal(goalsOn(base, futureSun).cal, base.goals.cal, 'dinlenme günü değişmez');
+  // Geçmiş gün: yalnızca yapılan sayılır
+  const pastMon = '2026-11-09';
+  assert.equal(trainingBoost(base, pastMon).kcal, 0);
+  let d = base;
+  for (let i = 0; i < 4; i++) d = tset(d, pastMon, '0-0', i);
+  assert.ok(trainingBoost(d, pastMon).kcal >= 150);
+  // Salon eklenince dinlenme günü de antrenman günü olur
+  const s2 = ada(base, futureSun, 'gym', 75);
+  assert.ok(goalsOn(s2, futureSun).cal > base.goals.cal);
+  // "Gitmedim" artışı kaldırır
+  const id = s2.extraActivities![futureSun][0].id;
+  assert.equal(goalsOn(tskip(s2, futureSun, id), futureSun).cal, base.goals.cal);
+  // Ayardan kapatılabilir
+  assert.equal(goalsOn({ ...base, trainingBoost: false }, futureMon).cal, base.goals.cal);
+});
+
 console.log(`✓ toplam ${passed} test geçti`);

@@ -51,6 +51,11 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
 ### Makrolar ve hedefler
 - Mifflin-St Jeor ile günlük harcama; amaca göre kalori hedefi (hızlı/yavaş kilo verme, koruma, alma).
 - Protein kilo başına 1,6–1,8 g, yağ kalorinin %28'i, kalanı karbonhidrat. Hepsi elle de değiştirilebilir.
+- **Antrenman günü artışı:** Kettlebell, salon, basketbol gibi antrenman günlerinde kalori hedefine yakılan tahmini kalorinin
+  yarısı (150–450 kcal), proteine kilo başına +0,25 g (en fazla 30 g) eklenir; ek kalorinin kalanı karbonhidrata gider.
+  Yakılanın tamamını geri yemek açığı siler; yarısı toparlanmayı ve performansı korurken kilo kaybını sürdürür.
+  Bugün ve sonrası için planlanan, geçmiş günler için yapılan antrenman sayılır; "Gitmedim" denince artış kalkar.
+  Bugün halkasında "antrenman +X" olarak görünür; Ayarlar'dan kapatılabilir.
 - Su hedefi kilo başına 35 ml + aktivite payı.
 
 ### Su ve içecekler

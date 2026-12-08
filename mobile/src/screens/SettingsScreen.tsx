@@ -44,6 +44,7 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
   const [num, setNum] = useState(toNums(data));
   const [r, setR] = useState<Reminders>(data.reminders);
   const [hint, setHint] = useState('');
+  const [boost, setBoost] = useState(data.trainingBoost !== false);
   const [importText, setImportText] = useState('');
   const [acts, setActs] = useState<Activity[]>(data.activities ?? []);
   const setAct = (i: number, patch: Partial<Activity>) => setActs((list) => list.map((a, j) => (j === i ? { ...a, ...patch } : a)));
@@ -53,6 +54,7 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
     setR(data.reminders);
     setNum(toNums(data));
     setActs(data.activities ?? []);
+    setBoost(data.trainingBoost !== false);
   }, [data]);
 
   const n = (k: NumKey) => Number(num[k].replace(',', '.'));
@@ -79,7 +81,7 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
     }
     const prof = profile();
     const kb = n('kb');
-    let next: Data = { ...data, profile: prof, kbWeight: kb >= 2 && kb <= 64 ? kb : data.kbWeight, goals: { cal, water, p: n('p'), c: n('c'), f: n('f') } };
+    let next: Data = { ...data, profile: prof, trainingBoost: boost, kbWeight: kb >= 2 && kb <= 64 ? kb : data.kbWeight, goals: { cal, water, p: n('p'), c: n('c'), f: n('f') } };
     if (prof.weight !== data.profile.weight) next = setWeight(next, todayKey(), prof.weight);
     onSave(next, 'Hedefler kaydedildi');
     setHint('');
@@ -136,6 +138,13 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
         <Text style={{ color: c.muted, fontSize: 12 }}>
           Makrolar {fmt(macroKcal)} kcal ediyor{Math.abs(macroKcal - n('cal')) > 50 ? ` (hedeften ${fmt(Math.abs(macroKcal - n('cal')))} ${macroKcal > n('cal') ? 'fazla' : 'eksik'})` : ''}.
         </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: c.text }}>Antrenman günlerinde hedefi artır</Text>
+            <Text style={{ color: c.muted, fontSize: 12 }}>Yakılanın yarısı kadar kalori, kilo başına +0,25 g protein</Text>
+          </View>
+          <Switch value={boost} onValueChange={setBoost} trackColor={{ true: c.leaf, false: c.line }} />
+        </View>
         {hint ? <Text style={{ color: c.muted, fontSize: 13 }}>{hint}</Text> : null}
         <Btn label="Kaydet" onPress={saveProfile} />
       </Card>

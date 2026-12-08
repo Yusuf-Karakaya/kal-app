@@ -526,6 +526,65 @@ export function burnedKcal(data: Data, key: string): number {
   return Math.round(kcal);
 }
 
+/** Programdaki tüm (atlanmayan) setler yapılırsa yakılacak tahmini kalori */
+export function plannedBurn(data: Data, key: string): number {
+  const p = programFor(key, data);
+  if (p.rest || !p.blocks) return 0;
+  const perMin = (met: number) => (met * 3.5 * data.profile.weight) / 200;
+  let kcal = 0;
+  for (const b of p.blocks) for (const x of b.ex) {
+    if (x.skip || b.pre) continue;
+    if (x.r.includes('dk') && x.s === 1) { kcal += perMin(3.5) * (parseInt(x.r, 10) || 30); continue; }
+    const work = x.r.includes('/ dk') ? 1 : 0.75;
+    kcal += x.s * (perMin(x.kg ? 9.8 : 8) * work + perMin(2.5) * (x.rest / 60));
+  }
+  return Math.round(kcal);
+}
+
+/**
+ * Antrenman günü hedef artışı. Kilo verirken yakılanın tamamını geri yemek açığı siler; yarısını yemek
+ * toparlanmayı ve performansı korur. Kalori: yakılan tahmini kalorinin %50'si (150–450 kcal arası).
+ * Protein: kilo başına +0,25 g (en fazla 30 g); ek kalorinin geri kalanı karbonhidrata.
+ * Bugün ve gelecek günlerde planlanan antrenman, geçmiş günlerde yalnızca yapılan sayılır.
+ */
+export function trainingBoost(data: Data, key: string): { kcal: number; p: number; c: number; reasons: string[] } {
+  const none = { kcal: 0, p: 0, c: 0, reasons: [] as string[] };
+  if (data.trainingBoost === false) return none;
+  const past = key < todayKey();
+  const perMin = (met: number) => (met * 3.5 * data.profile.weight) / 200;
+  let burn = 0;
+  const reasons: string[] = [];
+  const prog = programFor(key, data);
+  if (!prog.rest && !prog.light) {
+    const done = burnedKcal(data, key);
+    const kb = past || prog.optional ? done : Math.max(done, plannedBurn(data, key));
+    if (kb > 0) { burn += kb; reasons.push(`kettlebell ~${kb} kcal`); }
+  }
+  for (const a of activitiesOn(data, key)) {
+    if (activitySkipped(data, key, a.id) || (past && !activityDone(data, key, a.id))) continue;
+    const k = Math.round(perMin(ACTIVITY_TYPES[a.type].met) * a.minutes);
+    burn += k;
+    reasons.push(`${a.name.toLocaleLowerCase('tr-TR')} ~${k} kcal`);
+  }
+  if (!burn) return none;
+  const kcal = Math.min(450, Math.max(150, Math.round((burn * 0.5) / 10) * 10));
+  const p = Math.min(30, Math.round((data.profile.weight * 0.25) / 5) * 5);
+  return { kcal, p, c: Math.max(0, Math.round((kcal - p * 4) / 4)), reasons };
+}
+
+/** O günün hedefleri: temel hedef + antrenman günü artışı (+ su artışı) */
+export function goalsOn(data: Data, key: string) {
+  const b = trainingBoost(data, key);
+  return {
+    ...data.goals,
+    cal: data.goals.cal + b.kcal,
+    p: data.goals.p + b.p,
+    c: data.goals.c + b.c,
+    water: waterGoalOn(data, key),
+    boost: b,
+  };
+}
+
 /** Antrenman günlerinde (en az bir set yapıldıysa) su hedefine 500 ml eklenir */
 export const WORKOUT_WATER_BONUS = 500;
 export function waterGoalOn(data: Data, key: string): number {

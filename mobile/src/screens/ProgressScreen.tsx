@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import {
-  Data, addDays, bmrTdee, estimateTdee, etaToTarget, fmt, fmt1, keyToDate, logStreak, macroGoals, setWeight,
+  Data, addDays, goalsOn, bmrTdee, estimateTdee, etaToTarget, fmt, fmt1, keyToDate, logStreak, macroGoals, setWeight,
   todayKey, totals, waterStreak, weeklyRate, weightTrend,
 } from '../data';
 import { Btn, Card, Input, styles as ui, useTheme } from '../ui';
@@ -123,7 +123,7 @@ export default function ProgressScreen({ data, commit }: { data: Data; commit: (
           <Stat value={fmt(avg('cal'))} label="ort. kcal / gün" />
           <Stat value={`${fmt(avg('p'))} g`} label="ort. protein / gün" />
           <Stat value={fmt(avg('water'))} label="ort. ml sıvı / gün" />
-          <Stat value={`${rows.filter((r) => r.cal > 0 && r.cal <= data.goals.cal).length}/7`} label="kalori hedefinde" />
+          <Stat value={`${rows.filter((r) => r.cal > 0 && r.cal <= goalsOn(data, r.key).cal).length}/7`} label="kalori hedefinde" />
           <Stat value={String(waterStreak(data))} label="gün su serisi" />
           <Stat value={String(logStreak(data))} label="gün kayıt serisi" />
         </View>

@@ -110,6 +110,8 @@ export interface Data {
   activities?: Activity[];
   /** Tarih -> aktivite kimliği -> yapıldı mı (tik) */
   activityLog?: Record<string, Record<string, boolean>>;
+  /** Antrenman günlerinde kalori ve protein hedefini artır (varsayılan açık) */
+  trainingBoost?: boolean;
   /** Yalnızca o güne eklenen aktiviteler (tarih -> liste), ör. "bugün salona gittim" */
   extraActivities?: Record<string, Activity[]>;
   /** Tarih -> salon aktivitesi -> yapılan program (A, B ya da serbest) */

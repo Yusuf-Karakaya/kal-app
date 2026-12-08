@@ -152,13 +152,14 @@ function renderHeader() {
 }
 
 function renderRings(t) {
-  const g = { ...data.goals, water: K.waterGoalOn(data, viewKey) };
+  const g = K.goalsOn(data, viewKey);
   $('#calValue').textContent = fmt(t.cal);
   $('#calGoalText').textContent = `/ ${fmt(g.cal)} kcal`;
   const calRing = $('#calRing');
   setRing(calRing, t.cal / g.cal);
   calRing.classList.toggle('over', t.cal > g.cal);
-  $('#calRemain').textContent = t.cal <= g.cal ? `${fmt(g.cal - t.cal)} kcal kaldı` : `${fmt(t.cal - g.cal)} kcal fazla`;
+  $('#calRemain').textContent = (t.cal <= g.cal ? `${fmt(g.cal - t.cal)} kcal kaldı` : `${fmt(t.cal - g.cal)} kcal fazla`)
+    + (g.boost.kcal ? ` · antrenman +${fmt(g.boost.kcal)}` : '');
 
   $('#waterValue').textContent = fmt(t.water);
   $('#waterGoalText').textContent = `/ ${fmt(g.water)} ml`;
@@ -169,7 +170,7 @@ function renderRings(t) {
 }
 
 function renderMacros(t) {
-  const g = data.goals;
+  const g = K.goalsOn(data, viewKey);
   const rows = [['p', 'Protein', t.p, g.p], ['c', 'Karbonhidrat', t.c, g.c], ['f', 'Yağ', t.f, g.f]];
   $('#macros').innerHTML = rows.map(([k, label, v, goal]) => {
     const ratio = goal ? v / goal : 0;
@@ -419,7 +420,7 @@ function renderProgress() {
     <div class="stat"><strong>${fmt(avg('cal'))}</strong><span>ort. kcal / gün</span></div>
     <div class="stat"><strong>${fmt(avg('p'))} g</strong><span>ort. protein / gün</span></div>
     <div class="stat"><strong>${fmt(avg('water'))}</strong><span>ort. ml sıvı / gün</span></div>
-    <div class="stat"><strong>${rows.filter((r) => r.cal > 0 && r.cal <= data.goals.cal).length}/7</strong><span>kalori hedefinde</span></div>
+    <div class="stat"><strong>${rows.filter((r) => r.cal > 0 && r.cal <= K.goalsOn(data, r.k).cal).length}/7</strong><span>kalori hedefinde</span></div>
     <div class="stat"><strong>${K.waterStreak(data)}</strong><span>gün su serisi</span></div>
     <div class="stat"><strong>${K.logStreak(data)}</strong><span>gün kayıt serisi</span></div>`;
 }
@@ -443,6 +444,7 @@ function renderSettings() {
   $('#pTarget').value = p.targetWeight ?? '';
   $('#pKb').value = data.kbWeight ?? 12;
   $('#goalCal').value = g.cal; $('#goalWater').value = g.water;
+  $('#trainBoost').checked = data.trainingBoost !== false;
   $('#goalP').value = g.p; $('#goalC').value = g.c; $('#goalF').value = g.f;
   updateMacroSum();
   $('#rWaterOn').checked = r.waterOn; $('#rWaterEvery').value = String(r.waterEvery);
@@ -575,7 +577,7 @@ function checkReminders() {
   }
 
   if (r.summaryOn && dueAt(r.summary) && !sentToday('summary')) {
-    const g = data.goals;
+    const g = K.goalsOn(data, tk);
     const calMsg = t.cal > g.cal ? `${fmt(t.cal - g.cal)} kcal hedefin üstünde` : `${fmt(g.cal - t.cal)} kcal hedefin altında`;
     const waterMsg = t.water >= g.water ? 'su hedefi tamam ✓' : `suda ${fmt(g.water - t.water)} ml eksik`;
     notify('📊 Günün özeti', `${fmt(t.cal)} kcal (${calMsg}), protein ${fmt(t.p)}/${fmt(g.p)} g, ${waterMsg}.`, 'summary');
@@ -1395,7 +1397,7 @@ function bindEvents() {
     e.preventDefault();
     const profile = readProfile();
     const kb = Number($('#pKb').value);
-    let next = { ...data, profile, kbWeight: kb >= 2 && kb <= 64 ? kb : data.kbWeight, goals: {
+    let next = { ...data, profile, trainingBoost: $('#trainBoost').checked, kbWeight: kb >= 2 && kb <= 64 ? kb : data.kbWeight, goals: {
       cal: Number($('#goalCal').value), water: Number($('#goalWater').value),
       p: Number($('#goalP').value), c: Number($('#goalC').value), f: Number($('#goalF').value),
     } };

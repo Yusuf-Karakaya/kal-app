@@ -4,6 +4,7 @@ import {
   Data, FOOD_BY_ID, MEALS, MEAL_ORDER, Meal, ParseResult, addDays, addDrink, addFoodEntry, addParsedItems, addWater,
   copyMeal, dailyInsights, fmt, fmt1, guessMeal, hhmm, learnFood, logStreak, mealTotals, moveEntry, parseMealText,
   recentFoods, removeEntry, scaleEntry, sumItems, totals, waterGoalOn, waterStreak,
+  goalsOn,
 } from '../data';
 import { Btn, Card, Chip, Input, MacroBars, Ring, Segmented, styles as ui, useTheme } from '../ui';
 
@@ -20,7 +21,7 @@ const EMPTY: ParseResult = { items: [], unknown: [], unknownItems: [] };
 export default function TodayScreen({ data, dayKey, commit }: Props) {
   const c = useTheme();
   const t = totals(data, dayKey);
-  const g = { ...data.goals, water: waterGoalOn(data, dayKey) };
+  const g = goalsOn(data, dayKey);
   const day = data.days[dayKey] ?? { food: [], water: [] };
 
   const [text, setText] = useState('');
@@ -96,7 +97,7 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
           value={fmt(t.cal)}
           unit={`/ ${fmt(g.cal)} kcal`}
           label="Kalori"
-          sub={t.cal <= g.cal ? `${fmt(g.cal - t.cal)} kcal kaldı` : `${fmt(t.cal - g.cal)} kcal fazla`}
+          sub={(t.cal <= g.cal ? `${fmt(g.cal - t.cal)} kcal kaldı` : `${fmt(t.cal - g.cal)} kcal fazla`) + (g.boost.kcal ? ` · antrenman +${fmt(g.boost.kcal)}` : '')}
         />
         <Ring
           ratio={t.water / g.water}

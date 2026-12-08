@@ -3,7 +3,7 @@ import { FOODS, Food } from './foods';
 import {
   Data, FoodEntry, Meal, Totals, addDays, daysBetween, fmt, fmt1, keyToDate, minutesOf, todayKey, totals,
 } from './model';
-import { ACTIVITY_TYPES, activitiesOn, activityDone, activityKcal, burnedKcal, dayProgress, isTrainingDay, programFor, waterGoalOn } from './workout';
+import { ACTIVITY_TYPES, activitiesOn, goalsOn, activityDone, activityKcal, burnedKcal, dayProgress, isTrainingDay, programFor, waterGoalOn } from './workout';
 
 /* ---------- kilo trendi ---------- */
 export interface TrendPoint { key: string; raw?: number; trend: number }
@@ -181,7 +181,7 @@ export function suggestFoods(remainingKcal: number, needProtein: boolean, limit 
 export function dailyInsights(data: Data, key: string, now = new Date()): Insight[] {
   const out: Insight[] = [];
   const t: Totals = totals(data, key);
-  const g = data.goals;
+  const g = goalsOn(data, key);
   const isToday = key === todayKey();
   const hour = now.getHours();
 
@@ -193,6 +193,10 @@ export function dailyInsights(data: Data, key: string, now = new Date()): Insigh
     out.push({ tone: 'good', text: `${prog.name} tamamlandı, ~${fmt(burnedKcal(data, key))} kcal yaktın. Protein ve suyu ihmal etme.` });
   } else if (isToday && isTrainingDay(key, data) && wp.done === 0 && hour >= 16) {
     out.push({ tone: 'info', text: `Bugün ${prog.name.toLocaleLowerCase('tr-TR')} günü. Antrenman sekmesinden başlayabilirsin.` });
+  }
+
+  if (g.boost.kcal > 0 && key >= todayKey()) {
+    out.push({ tone: 'info', text: `Antrenman günü: hedefin +${fmt(g.boost.kcal)} kcal ve +${fmt(g.boost.p)} g protein arttı (${g.boost.reasons.join(', ')}; yakılanın yarısı geri yenir, açık korunur).` });
   }
 
   // Dış aktiviteler (basketbol vb.)

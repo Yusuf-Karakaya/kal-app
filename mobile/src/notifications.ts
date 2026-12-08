@@ -3,7 +3,7 @@
 // Her veri değişikliğinde bugün + yarın için tüm hatırlatmalar yeniden hesaplanır.
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { Data, dateKey, fmt, minutesOf, todayKey, totals, waterGoalOn } from './data';
+import { Data, dateKey, fmt, goalsOn, minutesOf, todayKey, totals, waterGoalOn } from './data';
 
 export const WATER_CATEGORY = 'water-reminder';
 const CHANNEL = 'reminders';
@@ -124,15 +124,16 @@ export function planReminders(data: Data, now = new Date()): Planned[] {
 
     // Gün sonu özeti (içerik planlama anındaki değerlerle yazılır, her kayıtta güncellenir)
     if (r.summaryOn) {
-      const calMsg = cal > data.goals.cal
-        ? `${fmt(cal - data.goals.cal)} kcal hedefin üstünde`
-        : `${fmt(data.goals.cal - cal)} kcal hedefin altında`;
+      const dg = goalsOn(data, key);
+      const calMsg = cal > dg.cal
+        ? `${fmt(cal - dg.cal)} kcal hedefin üstünde`
+        : `${fmt(dg.cal - cal)} kcal hedefin altında`;
       const waterMsg = water >= waterGoal ? 'su hedefi tamam ✓' : `suda ${fmt(waterGoal - water)} ml eksik`;
       out.push({
         at: at(day, r.summary),
         title: '📊 Günün özeti',
         body: isToday
-          ? `${fmt(cal)} kcal (${calMsg}), protein ${fmt(protein)}/${fmt(data.goals.p)} g, ${waterMsg}.`
+          ? `${fmt(cal)} kcal (${calMsg}), protein ${fmt(protein)}/${fmt(dg.p)} g, ${waterMsg}.`
           : 'Bugünkü kayıtlarına bir göz at.',
       });
     }

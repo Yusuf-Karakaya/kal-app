@@ -612,3 +612,6 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .pl-balance .stat strong.warn { color: var(--warn, #c99a1e); }
 .pl-balance .stat strong.good { color: var(--leaf); }
 .pl-cq .del { border: none; background: none; color: var(--muted); cursor: pointer; padding: 4px 6px; font-size: 1rem; }
+.grid-form label.chk-row { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--text); font-size: .9rem; }
+.grid-form label.chk-row input { width: 20px; height: 20px; accent-color: var(--leaf); }
+.grid-form label.chk-row .hint { margin: 0; flex-basis: 100%; }
