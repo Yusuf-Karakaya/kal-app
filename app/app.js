@@ -900,6 +900,7 @@ function planDayHtml() {
     <p class="pl-macros"><b>${fmt(tot.p)} g</b> protein · <b>${fmt(tot.c)} g</b> karb · <b>${fmt(tot.f)} g</b> yağ · <b>${fmt(tot.l)} g</b> lif</p>
     <p class="hint">${future ? 'Gelecek gün: o gün geldiğinde "yedim" diye işaretleyebilirsin.' : 'Yediğin öğünü işaretle; Bugün sekmesindeki kayıtlara kendiliğinden eklenir.'}</p>
   </div>`;
+  h += balanceHtml();
   h += meals.map((m, j) => {
     const x = K.macroOf(m.items);
     const done = K.planEaten(data, plKey, j);
@@ -962,14 +963,45 @@ function planShopHtml() {
   return `<div class="card"><div class="card-head"><h2>Haftalık alışveriş listesi</h2><span class="muted">${done}/${all.length}</span></div>
     <p class="hint">Ev öğünleri, kutular ve ek öğünler için 7 günlük toplam (çiğ ağırlık). Yemekhane öğünleri hariç. İşaretler bu hafta için saklanır.</p>
     ${groups.map((g) => `<h3 class="pl-h">${esc(g.title)}</h3><ul class="pl-shop">${g.items.map((it) => `<li><label><input type="checkbox" data-shop="${it.id}" ${it.checked ? 'checked' : ''} /> <span>${esc(it.name)}</span></label><b>${esc(it.amount)}</b></li>`).join('')}</ul>`).join('')}
-    ${done ? '<button type="button" class="btn ghost small" id="plShopClear">İşaretleri temizle</button>' : ''}</div>`;
+    ${done ? '<button type="button" class="btn ghost small" id="plShopClear">İşaretleri temizle</button>' : ''}</div>
+  ${customShopHtml()}`;
+}
+
+function customShopHtml() {
+  const list = K.customShop(data, plKey);
+  const prev = K.customShop(data, K.addDays(K.weekStart(plKey), -7));
+  const have = new Set(list.map((x) => x.name.toLocaleLowerCase('tr-TR')));
+  const canCopy = prev.some((x) => !have.has(x.name.toLocaleLowerCase('tr-TR')));
+  return `<div class="card"><div class="card-head"><h2>Kendi ürünlerim</h2><span class="muted">${list.filter((x) => x.done).length}/${list.length}</span></div>
+    <form class="pl-add" id="plCustomForm" autocomplete="off">
+      <input id="plCustomName" placeholder="Ürün ekle" aria-label="Ürün adı" maxlength="60" />
+      <input id="plCustomQty" placeholder="Miktar" aria-label="Miktar" maxlength="20" />
+      <button type="submit" class="btn small">Ekle</button>
+    </form>
+    ${list.length ? `<ul class="pl-shop">${list.map((x) => `<li><label><input type="checkbox" data-cshop="${x.id}" ${x.done ? 'checked' : ''} /> <span>${esc(x.name)}</span></label>
+      <span class="pl-cq">${x.qty ? `<b>${esc(x.qty)}</b>` : ''}<button type="button" class="del" data-cdel="${x.id}" aria-label="${esc(x.name)} sil">✕</button></span></li>`).join('')}</ul>`
+      : '<p class="hint">Plan dışı ürünlerini buraya ekle; liste bu hafta için saklanır.</p>'}
+    ${canCopy ? `<button type="button" class="btn ghost small" id="plCustomCopy">Geçen haftanın ürünlerini ekle (${prev.length})</button>` : ''}
+  </div>`;
+}
+
+function balanceHtml() {
+  const w = K.planWeekSummary(data, plKey);
+  const fishTone = w.fish < K.FISH_MIN ? 'warn' : 'good';
+  return `<div class="card pl-balance"><h2>Haftalık denge</h2>
+    <div class="stats pl-stats">
+      <div class="stat"><strong class="${fishTone}">${w.fish}</strong><span>balık öğünü · hedef ${w.fishCap} (en az ${K.FISH_MIN})</span></div>
+      <div class="stat"><strong>${w.surplus > 0 ? '+' : ''}${fmt(w.surplus)}</strong><span>kcal plan farkı (geçen günler)</span></div>
+    </div>
+    ${w.messages.length ? `<ul class="pl-rules">${w.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : '<p class="hint">Hafta plana uygun gidiyor. Öğlen balık yer ya da plandan fazla yersen kalan günler kendiliğinden düzenlenir.</p>'}
+  </div>`;
 }
 
 function planWeekHtml() {
   const w = K.planWeekSummary(data, plKey);
   return `<div class="card"><h2>Haftalık özet</h2>
-    <table class="pl-table"><thead><tr><th>Gün</th><th>Tür</th><th>kcal</th><th>P</th><th>Lif</th></tr></thead><tbody>
-    ${w.days.map((d) => `<tr data-pgo="${d.key}"><td>${esc(d.name)}</td><td>${PL_KIND_ICON[d.kind]} ${K.LUNCH_SHORT[d.lunch]}</td><td>${fmt(d.k)}</td><td>${fmt(d.p)}</td><td>${fmt(d.l)}</td></tr>`).join('')}
+    <table class="pl-table"><thead><tr><th>Gün</th><th>Tür</th><th>kcal</th><th>P</th><th>Lif</th><th>🐟</th></tr></thead><tbody>
+    ${w.days.map((d) => `<tr data-pgo="${d.key}"><td>${esc(d.name)}</td><td>${PL_KIND_ICON[d.kind]} ${K.LUNCH_SHORT[d.lunch]}</td><td>${fmt(d.k)}</td><td>${fmt(d.p)}</td><td>${fmt(d.l)}</td><td>${d.fish || ''}</td></tr>`).join('')}
     </tbody></table>
     <div class="stats pl-stats">
       <div class="stat"><strong>${fmt(w.avg)}</strong><span>kcal ort.</span></div>
@@ -978,11 +1010,21 @@ function planWeekHtml() {
       <div class="stat"><strong>${fmt1(w.weeklyLoss)}</strong><span>kg/hafta beklenen</span></div>
     </div>
     <p class="hint">Satıra dokununca o günün planı açılır. Gün türü Antrenman sekmesindeki programdan ve düzenli aktivitelerden (ör. Salı basketbol) gelir; ek öğünler buna göre eklenir. Harcama Ayarlar'daki profilinden hesaplanır.</p></div>
+  ${balanceHtml()}
   <div class="card"><h2>Takviye zamanlaması</h2>${K.SUPPLEMENTS.map((s) => `<div class="pl-sup"><b>${esc(s.name)}</b> — ${esc(s.when)}<p>${esc(s.why)}</p></div>`).join('')}</div>
   <div class="card"><h2>Kurallar</h2><ul class="pl-rules">${K.DIET_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
 }
 
 function bindPlan() {
+  $('#plView').addEventListener('submit', (e) => {
+    if (e.target.id !== 'plCustomForm') return;
+    e.preventDefault();
+    const name = $('#plCustomName').value;
+    if (!name.trim()) { $('#plCustomName').focus(); return; }
+    commit(K.addShopCustom(data, plKey, name, $('#plCustomQty').value));
+    renderPlan();
+    $('#plCustomName').focus();
+  });
   $('#plTabs').onclick = (e) => {
     const b = e.target.closest('[data-pt]');
     if (!b) return;
@@ -997,6 +1039,9 @@ function bindPlan() {
     const row = e.target.closest('[data-pgo]');
     if (row) { plKey = row.dataset.pgo; plTab = 'gun'; renderPlan(); window.scrollTo(0, 0); return; }
     if (e.target.closest('#plShopClear')) { commit(K.clearShop(data, plKey)); renderPlan(); return; }
+    const cdel = e.target.closest('[data-cdel]');
+    if (cdel) { commit(K.removeShopCustom(data, plKey, cdel.dataset.cdel)); renderPlan(); return; }
+    if (e.target.closest('#plCustomCopy')) { commit(K.copyShopCustomFromLastWeek(data, plKey), 'Geçen haftanın ürünleri eklendi'); renderPlan(); return; }
     const lb = e.target.closest('[data-lunch]');
     if (lb) {
       e.preventDefault();
@@ -1025,6 +1070,8 @@ function bindPlan() {
       commit(K.toggleSupp(data, plKey, t.dataset.supp));
     } else if (t.dataset.shop) {
       commit(K.toggleShopItem(data, plKey, t.dataset.shop));
+    } else if (t.dataset.cshop) {
+      commit(K.toggleShopCustom(data, plKey, t.dataset.cshop));
     } else return;
     renderPlan();
   });

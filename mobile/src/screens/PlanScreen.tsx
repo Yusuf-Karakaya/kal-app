@@ -2,12 +2,12 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  DAILY_SUPPS, DIET_RULES, Data, LUNCH_LABEL, LUNCH_SHORT, LunchMode, OFFICE_RULES, OUT_MENUS, OUT_RULES, lunchModeOf, outPickOf, setLunchMode, setOutPick, PLAN_DAY_LABEL, PLAN_FOODS, PREP_STEPS, PlanDayKind, STORAGE_RULES, SUPPLEMENTS,
+  DAILY_SUPPS, DIET_RULES, Data, FISH_MIN, addShopCustom, copyShopCustomFromLastWeek, customShop, removeShopCustom, toggleShopCustom, LUNCH_LABEL, LUNCH_SHORT, LunchMode, OFFICE_RULES, OUT_MENUS, OUT_RULES, lunchModeOf, outPickOf, setLunchMode, setOutPick, PLAN_DAY_LABEL, PLAN_FOODS, PREP_STEPS, PlanDayKind, STORAGE_RULES, SUPPLEMENTS,
   WEEKDAYS, addDays, amountText, clearShop, fmt, fmt1, keyToDate, macroOf, planDayKind, planDayMeals, planDayTotal, planEaten,
   planEatenTotal, planOf, planWeekSummary, prepSummary, shoppingList, suppTaken, todayKey, toggleOffice, togglePlanMeal,
   toggleShopItem, toggleSupp, weekStart, weekdayOf,
 } from '../data';
-import { Btn, Card, Segmented, useTheme } from '../ui';
+import { Btn, Card, Input, Segmented, useTheme } from '../ui';
 
 type Section = 'gun' | 'hazirlik' | 'liste' | 'hafta';
 const SECTIONS: { value: Section; label: string }[] = [
@@ -138,6 +138,7 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
         <Text style={{ color: c.muted }}>{fmt(tot.p)} g protein · {fmt(tot.c)} g karb · {fmt(tot.f)} g yağ · {fmt(tot.l)} g lif</Text>
         <Text style={{ color: c.muted, fontSize: 12 }}>{future ? 'Gelecek gün: o gün geldiğinde işaretleyebilirsin.' : 'Yediğin öğünü işaretle; Bugün sekmesine kendiliğinden eklenir.'}</Text>
       </Card>
+      <Balance data={data} k={k} />
       {meals.map((m, j) => {
         const x = macroOf(m.items);
         const done = planEaten(data, k, j);
@@ -252,6 +253,7 @@ function ShopView({ data, commit, k }: { data: Data; commit: (d: Data, msg?: str
   const all = groups.flatMap((g) => g.items);
   const done = all.filter((x) => x.checked).length;
   return (
+    <>
     <Card title={`Haftalık alışveriş listesi · ${done}/${all.length}`}>
       <Text style={{ color: c.muted, fontSize: 12 }}>Ev öğünleri, kutular ve ek öğünler için 7 günlük toplam (çiğ ağırlık). Yemekhane hariç. İşaretler bu hafta için saklanır.</Text>
       {groups.map((g) => (
@@ -268,6 +270,65 @@ function ShopView({ data, commit, k }: { data: Data; commit: (d: Data, msg?: str
       ))}
       {done ? <Btn kind="ghost" label="İşaretleri temizle" onPress={() => commit(clearShop(data, k))} /> : null}
     </Card>
+    <CustomShop data={data} commit={commit} k={k} />
+    </>
+  );
+}
+
+function Balance({ data, k }: { data: Data; k: string }) {
+  const c = useTheme();
+  const w = planWeekSummary(data, k);
+  return (
+    <Card title="Haftalık denge">
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={{ color: w.fish < FISH_MIN ? c.warn : c.leaf, fontSize: 22, fontWeight: '800' }}>{w.fish}</Text>
+          <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>balık öğünü · hedef {w.fishCap} (en az {FISH_MIN})</Text>
+        </View>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={{ color: c.text, fontSize: 22, fontWeight: '800' }}>{w.surplus > 0 ? '+' : ''}{fmt(w.surplus)}</Text>
+          <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>kcal plan farkı (geçen günler)</Text>
+        </View>
+      </View>
+      {w.messages.length ? <Bullets items={w.messages} />
+        : <Text style={{ color: c.muted, fontSize: 12 }}>Hafta plana uygun gidiyor. Öğlen balık yer ya da plandan fazla yersen kalan günler kendiliğinden düzenlenir.</Text>}
+    </Card>
+  );
+}
+
+function CustomShop({ data, commit, k }: { data: Data; commit: (d: Data, msg?: string) => void; k: string }) {
+  const c = useTheme();
+  const [name, setName] = useState('');
+  const [qty, setQty] = useState('');
+  const list = customShop(data, k);
+  const prev = customShop(data, addDays(weekStart(k), -7));
+  const have = new Set(list.map((x) => x.name.toLocaleLowerCase('tr-TR')));
+  const canCopy = prev.some((x) => !have.has(x.name.toLocaleLowerCase('tr-TR')));
+  const add = () => {
+    if (!name.trim()) return;
+    commit(addShopCustom(data, k, name, qty));
+    setName('');
+    setQty('');
+  };
+  return (
+    <Card title={`Kendi ürünlerim · ${list.filter((x) => x.done).length}/${list.length}`}>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        <Input value={name} onChangeText={setName} placeholder="Ürün ekle" style={{ flex: 2 }} onSubmitEditing={add} returnKeyType="done" maxLength={60} />
+        <Input value={qty} onChangeText={setQty} placeholder="Miktar" style={{ flex: 1 }} onSubmitEditing={add} maxLength={20} />
+        <Btn label="Ekle" onPress={add} />
+      </View>
+      {list.length ? list.map((x) => (
+        <View key={x.id} style={[s.row, { borderColor: c.line, gap: 10 }]}>
+          <Check on={!!x.done} label={x.name} onPress={() => commit(toggleShopCustom(data, k, x.id))} />
+          <Text style={{ flex: 1, color: x.done ? c.muted : c.text, textDecorationLine: x.done ? 'line-through' : 'none' }}>{x.name}</Text>
+          {x.qty ? <Text style={{ color: c.text, fontWeight: '700' }}>{x.qty}</Text> : null}
+          <Pressable hitSlop={10} onPress={() => commit(removeShopCustom(data, k, x.id))} accessibilityLabel={`${x.name} sil`}>
+            <Text style={{ color: c.muted, fontSize: 16 }}>✕</Text>
+          </Pressable>
+        </View>
+      )) : <Text style={{ color: c.muted, fontSize: 12 }}>Plan dışı ürünlerini buraya ekle; liste bu hafta için saklanır.</Text>}
+      {canCopy ? <Btn kind="ghost" label={`Geçen haftanın ürünlerini ekle (${prev.length})`} onPress={() => commit(copyShopCustomFromLastWeek(data, k), 'Geçen haftanın ürünleri eklendi')} /> : null}
+    </Card>
   );
 }
 
@@ -279,7 +340,7 @@ function WeekView({ data, k, open }: { data: Data; k: string; open: (k: string) 
     <>
       <Card title="Haftalık özet">
         <View style={[s.row, { borderColor: c.line }]}>
-          {['Gün', 'Tür', 'kcal', 'P', 'Lif'].map((h, j) => <Text key={h} style={[s.cell, j === 0 && { flex: 2 }, { color: c.muted, fontWeight: '700', fontSize: 12 }]}>{h}</Text>)}
+          {['Gün', 'Tür', 'kcal', 'P', 'Lif', '🐟'].map((h, j) => <Text key={h} style={[s.cell, j === 0 && { flex: 2 }, { color: c.muted, fontWeight: '700', fontSize: 12 }]}>{h}</Text>)}
         </View>
         {w.days.map((d) => (
           <Pressable key={d.key} onPress={() => open(d.key)} style={[s.row, { borderColor: c.line }]}>
@@ -288,6 +349,7 @@ function WeekView({ data, k, open }: { data: Data; k: string; open: (k: string) 
             <Text style={[s.cell, { color: c.text }]}>{fmt(d.k)}</Text>
             <Text style={[s.cell, { color: c.text }]}>{fmt(d.p)}</Text>
             <Text style={[s.cell, { color: c.text }]}>{fmt(d.l)}</Text>
+            <Text style={[s.cell, { color: c.text }]}>{d.fish || ''}</Text>
           </Pressable>
         ))}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, marginTop: 6 }}>
@@ -300,6 +362,7 @@ function WeekView({ data, k, open }: { data: Data; k: string; open: (k: string) 
         </View>
         <Text style={{ color: c.muted, fontSize: 12 }}>Satıra dokununca o günün planı açılır. Gün türü antrenman programından ve düzenli aktivitelerden gelir; harcama profilinden hesaplanır.</Text>
       </Card>
+      <Balance data={data} k={k} />
       <Card title="Takviye zamanlaması">
         {SUPPLEMENTS.map((sp) => (
           <View key={sp.id}>

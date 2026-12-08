@@ -122,6 +122,7 @@ export interface Data {
     shop: Record<string, Record<string, boolean>>;
     lunch?: Record<string, 'box' | 'office' | 'out'>;
     outPick?: Record<string, number>;
+    custom?: Record<string, { id: string; name: string; qty?: string; done?: boolean }[]>;
   };
 }
 

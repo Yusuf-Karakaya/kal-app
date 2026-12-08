@@ -643,4 +643,62 @@ test('öğle yemeği gün gün değişir; dışarıda menü seçilir', () => {
   assert.ok(OUT_MENUS.every((m) => { const k = m.items.length; return k > 0; }));
 });
 
+
+/* ---------- haftalık denge ve kendi alışveriş ürünleri ---------- */
+import { weekPlan, isFishMeal, addFoodEntry as afe, setLunchMode as slm, setOutPick as sop, customShop, addShopCustom, toggleShopCustom, removeShopCustom, copyShopCustomFromLastWeek, OUT_MENUS as OM } from './index';
+
+test('haftalık denge: planın kendi balıkları değişmez', () => {
+  const d = structuredClone(DEFAULT_DATA);
+  const wp = weekPlan(d, '2026-11-09', '2026-11-08');
+  assert.equal(wp.fish, wp.fishCap);
+  assert.ok(wp.days.every((x) => x.meals.every((m) => !/Haftalık denge|yer değiştirdi|tavuğa döndü/.test(m.note ?? ''))));
+});
+
+test('haftalık denge: öğlen balık → akşam balığı başka günle yer değiştirir, fazlası tavuğa döner', () => {
+  const mon = '2026-11-09';
+  const fishMenu = OM.findIndex((m) => isFishMeal(m));
+  let d = sop(slm(structuredClone(DEFAULT_DATA), mon, 'out'), mon, fishMenu);
+  const base = weekPlan(structuredClone(DEFAULT_DATA), mon, '2026-11-08');
+  const wp = weekPlan(d, mon, '2026-11-08');
+  const monDays = wp.days[0].meals;
+  assert.equal(isFishMeal(monDays[1]), true, 'öğle dışarıda balık');
+  assert.equal(isFishMeal(monDays[monDays.length - 1]), false, 'akşam artık balık değil');
+  assert.match(monDays[monDays.length - 1].note ?? '', /yer değiştirdi/);
+  assert.equal(wp.fish, base.fish, 'haftalık balık sayısı sınırda kalır');
+  // Günlüğe yazılan balık da sayılır: Perşembe öğlen levrek → akşam ton balıklı kutu cumaya kayar
+  d = afe(structuredClone(DEFAULT_DATA), '2026-11-12', { name: 'Levrek ızgara', cal: 400, meal: 'ogle' });
+  const w2 = weekPlan(d, '2026-11-12', '2026-11-12');
+  const thu = w2.days[3].meals;
+  assert.equal(isFishMeal(thu[thu.length - 1]), false);
+  assert.ok(w2.days.slice(4).some((x) => x.meals.some((m) => /Perşembe akşamından kaydırıldı/.test(m.note ?? ''))));
+});
+
+test('haftalık denge: önceki günlerin fazlası kalan günlerden düşülür', () => {
+  let d = structuredClone(DEFAULT_DATA);
+  d = afe(d, '2026-11-09', { name: 'Doğum günü yemeği', cal: 3300, meal: 'aksam' });
+  const before = weekPlan(structuredClone(DEFAULT_DATA), '2026-11-09', '2026-11-11');
+  const wp = weekPlan(d, '2026-11-09', '2026-11-11');
+  assert.ok(wp.surplus > 800, String(wp.surplus));
+  assert.ok(wp.perDayCut > 0 && wp.perDayCut <= 300);
+  const k = (w: typeof wp, i: number) => w.days[i].meals.reduce((a, m) => a + m.items.reduce((s, [id, g]) => s + g, 0), 0);
+  assert.ok(k(wp, 4) < k(before, 4), 'cuma porsiyonu küçüldü');
+  assert.equal(k(wp, 2), k(before, 2), 'bugün (çarşamba) değişmez');
+  assert.ok(wp.messages.some((m) => /fazla yendi/.test(m)));
+});
+
+test('alışveriş listesine kendi ürünleri', () => {
+  let d = structuredClone(DEFAULT_DATA);
+  const k = '2026-11-11';
+  d = addShopCustom(d, k, '  Deterjan ', '1 adet');
+  d = addShopCustom(d, k, '');
+  assert.equal(customShop(d, '2026-11-15').length, 1);
+  const id = customShop(d, k)[0].id;
+  d = toggleShopCustom(d, k, id);
+  assert.equal(customShop(d, k)[0].done, true);
+  const next = copyShopCustomFromLastWeek(d, '2026-11-18');
+  assert.deepEqual(customShop(next, '2026-11-18').map((x) => [x.name, x.qty, !!x.done]), [['Deterjan', '1 adet', false]]);
+  d = removeShopCustom(d, k, id);
+  assert.equal(customShop(d, k).length, 0);
+});
+
 console.log(`✓ toplam ${passed} test geçti`);

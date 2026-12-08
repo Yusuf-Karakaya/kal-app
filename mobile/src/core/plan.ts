@@ -1,7 +1,8 @@
 // Haftalık diyet planı: öğün planı, pazar hazırlığı (kutular), alışveriş listesi, takviyeler, lif.
 // Önceki "Haftalık diyet planı" uygulamasından taşındı. Kişisel değerler (kilo, boy, ofis günleri) kodda tutulmaz;
 // kullanıcı verisinde (cihazda, kilit açıksa şifreli) saklanır.
-import { Data, Meal, addDays, addFoodEntry, calcGoals, keyToDate, removeEntry } from './model';
+import { Data, Meal, addDays, addFoodEntry, calcGoals, keyToDate, removeEntry, todayKey, totals, uid } from './model';
+import { fold } from './parse';
 import { activitiesOn, activitySkipped, programFor } from './workout';
 
 /** Plan malzemesi: 100 g başına (kcal, protein, karb, yağ, lif). Çiğ/kuru ağırlık belirtilmişse tartım o hâliyle. */
@@ -213,7 +214,10 @@ export interface PlanState {
   lunch?: Record<string, LunchMode>;
   /** Tarih -> dışarıda seçilen menü sırası */
   outPick?: Record<string, number>;
+  /** Hafta (Pazartesi tarihi) -> kendi eklenen alışveriş ürünleri */
+  custom?: Record<string, ShopCustom[]>;
 }
+export interface ShopCustom { id: string; name: string; qty?: string; done?: boolean }
 export const DEFAULT_PLAN: PlanState = { office: [false, false, false, false, false, false, false], eaten: {}, supps: {}, shop: {}, lunch: {}, outPick: {} };
 export const planOf = (data: Data): PlanState => ({ ...DEFAULT_PLAN, ...(data.plan ?? {}) });
 
@@ -261,7 +265,7 @@ export function boxPlan(data: Data): Record<number, PlanMeal[]> {
 }
 
 /** Bir tarihin planlı öğünleri: kahvaltı, öğle, ara, (ek öğünler), akşam */
-export function planDayMeals(data: Data, key: string): PlanMeal[] {
+function baseDayMeals(data: Data, key: string): PlanMeal[] {
   const i = weekdayOf(key);
   const [kah, ara] = WEEK_FIXED[i];
   const bx = boxPlan(data)[i];
@@ -282,6 +286,145 @@ export function planDayMeals(data: Data, key: string): PlanMeal[] {
   const dinner = bx[bx.length - 1];
   const ex = EXTRAS[planDayKind(data, key)].map((m) => ({ ...m, extra: true, meal: 'ara' as Meal }));
   return [{ ...kah, meal: 'kahvalti' }, lunch, { ...ara, meal: 'ara' }, ...ex, dinner];
+}
+/* ---------- haftalık denge: balık sayısı ve kalori ---------- */
+/** Haftada önerilen balık öğünü (Türkiye Beslenme Rehberi: haftada 2–3 kez) */
+export const FISH_MIN = 2;
+export const FISH_MAX = 3;
+const FISH_ITEMS = new Set(['somon', 'levrek', 'hamsi', 'ton', 'disBalik']);
+const FISH_RE = /bal[iı]k|somon|levrek|cupra|cipura|hamsi|uskumru|palamut|lufer|alabalik|sardalya|istavrit|mezgit|barbun|kalkan|orkinos|ton bal|karides|kalamar|midye|ahtapot|kilic|torik|kefal|sushi|susi/;
+const CARB_ITEMS = new Set(['tPatates', 'patates', 'bulgur', 'pirinc', 'makarna', 'ekmek', 'ofisPilav']);
+export const isFishMeal = (m: { items: PlanItem[] }) => m.items.some(([id]) => FISH_ITEMS.has(id));
+const isPlanEntry = (name: string) => name.endsWith('(plan)');
+/** Günlükte (Bugün sekmesinde) balık içeren kayıtlar; plandan eklenenler hariç tutulabilir */
+function loggedFish(data: Data, key: string, meal?: Meal, includePlan = false): number {
+  return (data.days[key]?.food ?? []).filter((e) => (includePlan || !isPlanEntry(e.name)) && (!meal || e.meal === meal) && FISH_RE.test(fold(e.name))).length;
+}
+
+export interface WeekDayPlan { key: string; meals: PlanMeal[]; fish: number; notes: string[] }
+export interface WeekPlan {
+  days: WeekDayPlan[];
+  /** Haftada şimdiye kadarki ve planlı toplam balık öğünü */
+  fish: number;
+  /** Bu haftanın balık üst sınırı (planın kendi balık sayısı, en az FISH_MAX) */
+  fishCap: number;
+  /** Geçen günlerde plana göre fazla (+) ya da eksik (−) yenen kalori */
+  surplus: number;
+  /** Kalan günlerin her birinde azaltılan kalori */
+  perDayCut: number;
+  messages: string[];
+}
+
+function swapBox(m: PlanMeal, id: string, note: string): PlanMeal {
+  const b = BOXES[id];
+  return { ...m, name: b.name, items: b.items, box: id, note: [note, b.note].filter(Boolean).join(' ') };
+}
+
+/**
+ * Haftanın planı, yenenlere göre düzenlenmiş hâliyle. Geçmiş günler olduğu gibi kalır; bugün ve sonrası için:
+ * - Öğlen balık yendiyse (dışarıda balık menüsü ya da günlüğe yazılan balık) akşamki balık kutusu, haftanın ileriki
+ *   bir gününün tavuk kutusuyla yer değiştirir (pişmiş kutular boşa gitmez).
+ * - Haftalık balık FISH_MAX'ı aşacaksa kalan balık kutuları tavuğa döner (somon kutusu dondurucuda kalır).
+ * - Geçen günlerde plandan fazla yendiyse fark kalan günlere bölünür: akşam (ve evden öğle) kutularındaki
+ *   karbonhidrat azaltılır (en fazla %50, günde en fazla 300 kcal).
+ */
+export function weekPlan(data: Data, key: string, tk = todayKey()): WeekPlan {
+  const ws = weekStart(key);
+  const keys = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const days: WeekDayPlan[] = keys.map((k) => ({ key: k, meals: baseDayMeals(data, k), fish: 0, notes: [] }));
+  const messages: string[] = [];
+  // Planın kendisi haftada kaç balık öğünü içeriyorsa o normaldir; fazlası (dışarıda/ekstra balık) dengelenir
+  const cap = Math.max(FISH_MAX, days.reduce((a, d) => a + d.meals.filter((m) => m.box && isFishMeal(m)).length, 0));
+  let fish = 0;
+  const editable = (d: WeekDayPlan, j: number) => d.key >= tk && !planEaten(data, d.key, j);
+  const nonFishBoxes = ['tavukTP', 'kofte', 'corba'];
+  const pickChicken = (d: WeekDayPlan) => nonFishBoxes.find((id) => !d.meals.some((m) => m.box === id)) ?? 'tavukTP';
+
+  days.forEach((d, i) => {
+    const lunchI = 1;
+    const dinnerI = d.meals.length - 1;
+    if (d.key >= tk) {
+      // Aynı gün iki balık olmasın
+      const lunch = d.meals[lunchI];
+      const lunchFish = isFishMeal(lunch) || loggedFish(data, d.key, 'ogle') > 0 || loggedFish(data, d.key, 'kahvalti') > 0;
+      const dinner = d.meals[dinnerI];
+      if (lunchFish && isFishMeal(dinner) && editable(d, dinnerI)) {
+        // İleriki bir günün balık olmayan kutusuyla yer değiştir
+        let swapped = false;
+        for (let x = i + 1; x < 7 && !swapped; x++) {
+          const o = days[x];
+          for (const j of [o.meals.length - 1, 1]) {
+            const om = o.meals[j];
+            if (om.box && !isFishMeal(om) && editable(o, j)) {
+              const fishBox = dinner.box!;
+              d.meals[dinnerI] = swapBox(dinner, om.box, `Öğlen balık yediğin için ${WEEKDAYS[x].toLocaleLowerCase('tr-TR')} günüyle yer değiştirdi.`);
+              messages.push(`${WEEKDAYS[i]} öğlen balık: akşamki balık kutusu ${WEEKDAYS[x].toLocaleLowerCase('tr-TR')} gününe kaydı, yerine ${BOXES[om.box].name.toLocaleLowerCase('tr-TR')}.`);
+              o.meals[j] = swapBox(om, fishBox, `${WEEKDAYS[i]} akşamından kaydırıldı (o gün öğlen balık yendi).`);
+              swapped = true;
+              break;
+            }
+          }
+        }
+        if (!swapped) {
+          d.meals[dinnerI] = swapBox(dinner, pickChicken(d), 'Öğlen balık yediğin için akşam tavuk; somon kutusunu dondurucuda tut.');
+          messages.push(`${WEEKDAYS[i]} öğlen balık: akşam tavuk kutusu; balık kutusu dondurucuda kalsın.`);
+        }
+      }
+    }
+    // Günün balık sayısı
+    const planned = d.meals.filter(isFishMeal).length;
+    if (d.key < tk) d.fish = (data.days[d.key]?.food.length ? loggedFish(data, d.key, undefined, true) : planned);
+    else d.fish = planned + loggedFish(data, d.key);
+    // Haftalık üst sınır
+    if (d.key >= tk && fish + d.fish > cap) {
+      for (const j of [d.meals.length - 1, 1]) {
+        const m = d.meals[j];
+        if (fish + d.fish <= cap) break;
+        if (m.box && isFishMeal(m) && editable(d, j)) {
+          d.meals[j] = swapBox(m, pickChicken(d), `Bu hafta balık ${cap} öğünü doldurdu (planın dışında balık yendi); tavuğa döndü, balık kutusunu dondurucuda tut.`);
+          messages.push(`Planın dışında balık yendiği için ${WEEKDAYS[i].toLocaleLowerCase('tr-TR')} ${j === 1 ? 'öğle' : 'akşam'} balık kutusu yerine ${BOXES[d.meals[j].box!].name.toLocaleLowerCase('tr-TR')} (balık kutusu dondurucuda kalsın).`);
+          d.fish--;
+        }
+      }
+    }
+    fish += d.fish;
+  });
+
+  // Kalori dengesi: geçen günlerde (günlük tutulmuşsa) plan farkı
+  let surplus = 0;
+  for (const d of days) {
+    if (d.key >= tk || !data.days[d.key]?.food.length) continue;
+    surplus += totals(data, d.key).cal - d.meals.reduce((a, m) => a + macroOf(m.items).k, 0);
+  }
+  surplus = Math.round(surplus);
+  const rest = days.filter((d) => d.key > tk);
+  let perDayCut = 0;
+  if (surplus > 150 && rest.length) {
+    perDayCut = Math.min(300, Math.round(surplus / rest.length / 10) * 10);
+    for (const d of rest) {
+      const js = [d.meals.length - 1, 1].filter((j) => d.meals[j].box && editable(d, j));
+      const carbK = js.reduce((a, j) => a + d.meals[j].items.filter(([id]) => CARB_ITEMS.has(id)).reduce((s, [id, g]) => s + PLAN_FOODS[id].k * g / 100, 0), 0);
+      if (!carbK) continue;
+      const f = Math.max(0.5, 1 - perDayCut / carbK);
+      for (const j of js) {
+        const m = d.meals[j];
+        d.meals[j] = {
+          ...m,
+          items: m.items.map(([id, g]) => (CARB_ITEMS.has(id) ? [id, Math.round((g * f) / 5) * 5] : [id, g]) as PlanItem),
+          note: [m.note, `Haftalık denge: karbonhidrat %${Math.round((1 - f) * 100)} azaltıldı (önceki günlerde ~${surplus} kcal fazla).`].filter(Boolean).join(' '),
+        };
+      }
+    }
+  }
+  if (fish < FISH_MIN && days.some((d) => d.key >= tk)) messages.push(`Bu hafta ${fish} balık öğünü var; önerilen ${FISH_MIN}–${FISH_MAX}. Bir öğlen dışarıda balık seçebilirsin.`);
+  if (surplus > 150) messages.push(rest.length ? `Önceki günlerde plandan ~${surplus} kcal fazla yendi; kalan ${rest.length} günde günde ~${perDayCut} kcal azaltıldı (akşam karbonhidratı).` : `Bu hafta plandan ~${surplus} kcal fazla yendi.`);
+  else if (surplus < -300) messages.push(`Önceki günlerde plandan ~${-surplus} kcal az yendi. Açık büyüdü; aç kalma, protein ve sebzeyi eksik bırakma.`);
+  return { days, fish, fishCap: cap, surplus, perDayCut, messages };
+}
+
+/** Bir tarihin planlı öğünleri (haftalık dengeye göre düzenlenmiş) */
+export function planDayMeals(data: Data, key: string): PlanMeal[] {
+  return weekPlan(data, key).days[weekdayOf(key)].meals;
 }
 export const planDayTotal = (data: Data, key: string) => planDayMeals(data, key).reduce((a, m) => addM(a, macroOf(m.items)), Z());
 
@@ -386,8 +529,9 @@ const SHOP_GROUPS: [string, string[]][] = [
 export function shoppingList(data: Data, key: string) {
   const ws = weekStart(key);
   const agg: Record<string, number> = {};
+  const wp = weekPlan(data, ws);
   for (let i = 0; i < 7; i++) {
-    for (const m of planDayMeals(data, addDays(ws, i))) {
+    for (const m of wp.days[i].meals) {
       if (m.office || m.out) continue; // yemekhane ve dışarıda yenen öğünler alışverişe girmez
       for (const [id, g] of m.items) if (!id.startsWith('ofis')) agg[id] = (agg[id] ?? 0) + g;
     }
@@ -404,6 +548,29 @@ export const toggleShopItem = (data: Data, key: string, id: string): Data => {
   const wk = plan.shop[ws] ?? {};
   return { ...data, plan: { ...plan, shop: { ...plan.shop, [ws]: { ...wk, [id]: !wk[id] } } } };
 };
+/** Alışveriş listesine kendi ürünlerin (o hafta için) */
+export const customShop = (data: Data, key: string): ShopCustom[] => planOf(data).custom?.[weekStart(key)] ?? [];
+function setCustom(data: Data, key: string, list: ShopCustom[]): Data {
+  const plan = planOf(data);
+  return { ...data, plan: { ...plan, custom: { ...(plan.custom ?? {}), [weekStart(key)]: list } } };
+}
+export function addShopCustom(data: Data, key: string, name: string, qty = ''): Data {
+  const n = name.trim();
+  if (!n) return data;
+  return setCustom(data, key, [...customShop(data, key), { id: uid(), name: n, ...(qty.trim() ? { qty: qty.trim() } : {}) }]);
+}
+export const toggleShopCustom = (data: Data, key: string, id: string): Data =>
+  setCustom(data, key, customShop(data, key).map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
+export const removeShopCustom = (data: Data, key: string, id: string): Data =>
+  setCustom(data, key, customShop(data, key).filter((x) => x.id !== id));
+/** Geçen haftanın kendi ürünlerini bu haftaya kopyalar (işaretsiz) */
+export function copyShopCustomFromLastWeek(data: Data, key: string): Data {
+  const prev = customShop(data, addDays(weekStart(key), -7));
+  const cur = customShop(data, key);
+  const have = new Set(cur.map((x) => x.name.toLocaleLowerCase('tr-TR')));
+  return setCustom(data, key, [...cur, ...prev.filter((x) => !have.has(x.name.toLocaleLowerCase('tr-TR'))).map((x) => ({ id: uid(), name: x.name, ...(x.qty ? { qty: x.qty } : {}) }))]);
+}
+
 export const clearShop = (data: Data, key: string): Data => {
   const plan = planOf(data);
   return { ...data, plan: { ...plan, shop: { ...plan.shop, [weekStart(key)]: {} } } };
@@ -438,14 +605,14 @@ export function prepSummary(data: Data) {
 
 /** Haftalık özet: günlük kcal, protein, lif; ortalama, tahmini harcama, açık ve beklenen kayıp */
 export function planWeekSummary(data: Data, key: string) {
-  const ws = weekStart(key);
-  const days = WEEKDAYS.map((name, i) => {
-    const k = addDays(ws, i);
-    const lunch = lunchModeOf(data, k);
-    return { key: k, name, kind: planDayKind(data, k), office: lunch === 'office', lunch, ...planDayTotal(data, k) };
+  const wp = weekPlan(data, key);
+  const days = wp.days.map((d, i) => {
+    const lunch = lunchModeOf(data, d.key);
+    const t = d.meals.reduce((a, m) => addM(a, macroOf(m.items)), Z());
+    return { key: d.key, name: WEEKDAYS[i], kind: planDayKind(data, d.key), office: lunch === 'office', lunch, fish: d.fish, ...t };
   });
   const avg = days.reduce((s, d) => s + d.k, 0) / 7;
   const tdee = calcGoals(data.profile).tdee;
   const deficit = tdee - avg;
-  return { days, avg, tdee, deficit, weeklyLoss: (deficit * 7) / 7700 };
+  return { days, avg, tdee, deficit, weeklyLoss: (deficit * 7) / 7700, fish: wp.fish, fishCap: wp.fishCap, surplus: wp.surplus, perDayCut: wp.perDayCut, messages: wp.messages };
 }

@@ -605,3 +605,10 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .pl-outs button { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--line); background: var(--sunk); color: var(--text); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: .88rem; cursor: pointer; }
 .pl-outs button small { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pl-outs button.on { border-color: var(--leaf); background: var(--leaf-soft); font-weight: 650; }
+.pl-add { display: flex; gap: 6px; margin: 4px 0 8px; }
+.pl-add input:first-child { flex: 2; min-width: 0; }
+.pl-add input:nth-child(2) { flex: 1; min-width: 0; }
+.pl-cq { display: flex; align-items: center; gap: 6px; }
+.pl-balance .stat strong.warn { color: var(--warn, #c99a1e); }
+.pl-balance .stat strong.good { color: var(--leaf); }
+.pl-cq .del { border: none; background: none; color: var(--muted); cursor: pointer; padding: 4px 6px; font-size: 1rem; }

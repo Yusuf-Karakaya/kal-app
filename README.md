@@ -117,9 +117,16 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
   **Dışarıda** seçilince plana uyan menülerden biri seçilir (ızgara + salata + ayran, çorba + ızgara + yarım pilav, tavuk dürüm,
   esnaf lokantası, ızgara balık…); miktarlar, kalori ve dışarıda yerken kuralları gösterilir. Öğle değişince eski öğle kaydı
   günlükten çıkarılır; dışarıda ya da yemekhanede yenen öğünler alışveriş listesine girmez.
+- **Haftalık denge:** Plan yenenlere göre kalan günleri düzenler. Öğlen balık yendiyse (dışarıda balık menüsü ya da Bugün'e
+  yazılan balık) akşamki balık kutusu haftanın ileriki bir gününün tavuk kutusuyla yer değiştirir; pişmiş kutular boşa gitmez.
+  Hafta boyunca balık, planın kendi balık sayısını (en az 3) aşarsa kalan balık kutusu tavuğa döner (balık kutusu dondurucuda
+  kalır). Geçen günlerde plandan fazla yendiyse fark kalan günlere bölünür: akşam ve evden öğle kutularındaki karbonhidrat
+  azaltılır (en fazla %50, günde en fazla 300 kcal). Değişiklikler öğün kartında ve "Haftalık denge" kartında yazar.
 - **Hazırlık:** Pazar günü pişirilecek miktarlar (çiğ ağırlık), hangi kutunun hangi gün yeneceği ve buzdolabı/dondurucu
   ayrımı, adım adım akış, saklama kuralları.
-- **Alışveriş:** Haftalık alışveriş listesi (7 günlük toplam, gruplu); işaretler o hafta için saklanır.
+- **Alışveriş:** Haftalık alışveriş listesi (7 günlük toplam, gruplu; haftalık dengeye göre güncel); işaretler o hafta için
+  saklanır. **Kendi ürünlerim** bölümüne plan dışı ürünler (ad + miktar) eklenir, işaretlenir, silinir; geçen haftanın
+  ürünleri tek dokunuşla bu haftaya kopyalanır.
 - **Hafta:** Günlük kcal/protein/lif, haftalık ortalama, tahmini harcama, açık ve beklenen kilo kaybı; takviye zamanlaması
   ve diyet kuralları.
 
