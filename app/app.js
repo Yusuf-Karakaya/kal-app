@@ -220,7 +220,7 @@ function renderPreview() {
     <div class="pv-item">
       <div class="pv-main">
         <span class="pv-name">${esc(it.label)}</span>
-        <span class="pv-macro">${it.food.id.startsWith('custom:') ? 'Kişisel yemeğin' : `${it.grams ? fmt(it.grams) + (it.food.group === 'icecek' ? ' ml' : ' g') + ' · ' : ''}P ${fmt1(it.p)} · K ${fmt1(it.c)} · Y ${fmt1(it.f)}${it.hydrationMl ? ` · 💧 ${fmt(it.hydrationMl)} ml` : ''}`}</span>
+        <span class="pv-macro">${it.food.id.startsWith('custom:') && !it.p && !it.c && !it.f ? 'Kişisel yemeğin' : `${it.grams ? fmt(it.grams) + (it.food.group === 'icecek' ? ' ml' : ' g') + ' · ' : ''}P ${fmt1(it.p)} · K ${fmt1(it.c)} · Y ${fmt1(it.f)}${it.hydrationMl ? ` · 💧 ${fmt(it.hydrationMl)} ml` : ''}`}</span>
       </div>
       <span class="pv-kcal">${fmt(it.kcal)} kcal</span>
       <button type="button" class="del" data-pv="${i}" aria-label="Çıkar">✕</button>
@@ -229,7 +229,7 @@ function renderPreview() {
     <div class="pv-item unknown">
       <div class="pv-main">
         <span class="pv-name">${esc(u.text)}</span>
-        <span class="pv-macro">${u.sure ? `Tam tanımadım; ortalama bir porsiyon tahmini (~${u.guess} kcal) yazdım. Doğrusunu yazarsan “${esc(u.name)}” adıyla öğrenirim.` : `Bunu tanımadım. Yemekse kalorisini yaz (ortalama porsiyon ~${u.guess} kcal), “${esc(u.name)}” adıyla öğrenirim.`}</span>
+        <span class="pv-macro">${u.sure ? `Tam tanımadım; ortalama bir porsiyon tahmini (~${u.guess} kcal) yazdım. Doğrusunu yazarsan “${esc(u.name)}” adıyla öğrenirim.` : `Bunu tanımadım. Yemekse kalorisini yaz (ortalama porsiyon ~${u.guess} kcal), “${esc(u.name)}” adıyla öğrenirim.`} <a class="fs-link" href="${esc(K.fatsecretUrl(u.name))}" target="_blank" rel="noopener noreferrer">FatSecret'te ara</a></span>
       </div>
       <input type="number" class="pv-input" data-unknown="${esc(u.text)}" value="${esc(unknownKcal[u.text] ?? '')}" placeholder="${u.guess ? '~' + u.guess : 'kcal'}" inputmode="numeric" min="0" max="5000" aria-label="${esc(u.text)} kalorisi" />
     </div>`).join('');
@@ -242,6 +242,8 @@ function renderPreview() {
 }
 
 function runParse() {
+  const pasted = K.parseFatsecret($('#mealText').value);
+  if (pasted) { $('#mealText').value = ''; openPasted(pasted); }
   parsed = K.parseMealText($('#mealText').value, data.customFoods);
   if (parsed.meal && !mealPinned && parsed.meal !== mealSel) {
     mealSel = parsed.meal;
@@ -310,7 +312,7 @@ function renderLog(t) {
       const f = w.drink && K.FOOD_BY_ID[w.drink];
       const name = f
         ? `${esc(f.name.split(' / ')[0])}<span class="sub">${fmt(w.vol || w.ml)} ml içildi, ${fmt(w.ml)} ml sayıldı</span>`
-        : '💧 Su';
+        : (w.drink || '').startsWith('custom:') ? `${esc(w.drink.slice(7))}<span class="sub">${fmt(w.vol || w.ml)} ml içildi, ${fmt(w.ml)} ml sayıldı</span>` : '💧 Su';
       html += `<div class="log-item"><span class="time">${K.hhmm(w.t)}</span><span class="name">${name}</span>
         <span class="val">${fmt(w.ml)} ml</span><button class="del" data-type="water" data-id="${w.id}" aria-label="Sil">✕</button></div>`;
     }
@@ -456,6 +458,7 @@ function renderSettings() {
   renderNotifStatus();
   renderLockSettings();
   renderActivitiesSettings();
+  renderAiSettings();
 }
 
 function updateMacroSum() {
@@ -590,6 +593,23 @@ function handleAction(action) {
   if (!m) return;
   viewKey = K.todayKey();
   addWaterMl(Number(m[1]), viewKey);
+}
+
+/** Ana ekran widget'ı ve Kestirmeler için: #foto, #yaz, #su-250 ve widget'ta girilen kayıtlar (w=…) */
+function handleQuickLink() {
+  const { action, log } = K.parseQuickLink(location.hash);
+  if (!action && !log) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* gömülü sayfa */ }
+  viewKey = K.todayKey();
+  switchTab('today');
+  if (log) {
+    const r = K.applyWidgetLog(data, log);
+    if (r.data !== data) commit(r.data, r.added ? `Widget'tan ${r.added} kayıt aktarıldı` : undefined);
+  }
+  if (!action) return;
+  if (action.type === 'water') addWaterMl(action.ml, viewKey);
+  if (action.type === 'photo') openScan();
+  if (action.type === 'text') $('#mealText').focus();
 }
 
 function markDrankNow(key) {
@@ -1435,7 +1455,8 @@ function bindEvents() {
 
   // Yedek
   $('#exportBtn').onclick = async () => {
-    const json = JSON.stringify(lock ? await encryptJson(data, lock.key, lock.salt) : data);
+    const { aiKey: _key, ...safe } = data; // API anahtarı yedeğe girmez
+    const json = JSON.stringify(lock ? await encryptJson(safe, lock.key, lock.salt) : safe);
     const done = () => toast(lock ? 'Şifreli yedek panoya kopyalandı. Açmak için parolan gerekir.' : 'Yedek panoya kopyalandı. Bir not dosyasına yapıştırıp sakla.');
     if (navigator.clipboard) navigator.clipboard.writeText(json).then(done).catch(() => fallbackCopy(json));
     else fallbackCopy(json);
@@ -1464,7 +1485,8 @@ function bindEvents() {
       return false;
     }
     if (!(await askConfirm('Mevcut veriler yedekteki verilerle değiştirilecek.', 'Yükle'))) return false;
-    commit(K.migrate(imported), 'Veriler yüklendi');
+    delete imported.aiKey;
+    commit(K.migrate(data.aiKey ? { ...imported, aiKey: data.aiKey } : imported), 'Veriler yüklendi');
     renderSettings();
     return true;
   };
@@ -1555,7 +1577,7 @@ function renderLockSettings() {
   const on = !!lock;
   $('#lockStatus').textContent = on
     ? 'Kilit açık: kayıtların bu cihazda AES-256 ile şifreli duruyor ve yedeklerin de şifreli alınıyor. Parolanı unutursan veriler açılamaz.'
-    : 'Verilerin zaten yalnızca bu cihazda duruyor, internete gönderilmiyor. Kilidi açarsan cihazdaki kayıtlar ve yedekler parolayla şifrelenir; uygulama her açılışta parola sorar.';
+    : 'Kayıtların zaten yalnızca bu cihazda duruyor, internete gönderilmiyor. Kilidi açarsan cihazdaki kayıtlar ve yedekler parolayla şifrelenir; uygulama her açılışta parola sorar.';
   $('#lockCurWrap').hidden = !on;
   $('#lockSave').textContent = on ? 'Parolayı değiştir' : 'Kilidi aç';
   $('#lockNow').hidden = !on;
@@ -1617,6 +1639,7 @@ async function init() {
   bindBody();
   bindPlan();
   bindActivitiesSettings();
+  bindScan();
   renderDrinks();
   render();
 
@@ -1641,6 +1664,9 @@ async function init() {
     save();
     toast('Hoş geldin! Ayarlar\'dan hedeflerini belirleyerek başla.');
   }
+
+  handleQuickLink();
+  window.addEventListener('hashchange', handleQuickLink);
 
   checkReminders();
   setInterval(checkReminders, 30 * 1000);

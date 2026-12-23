@@ -48,6 +48,28 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
 - **Hızlı tekrar**: son yediklerin tek dokunuşla eklenir; dünkü öğünü "↻ Dün" ile tekrarlarsın.
 - **Düzenleme**: kayda dokunup porsiyonu ½×, 1,5×, 2× yaparsın ya da başka öğüne taşırsın.
 
+### Fotoğraf, barkod ve paket
+Listede olmayan bir şey yediğinde **Fotoğraf çek** ya da **Galeriden seç** dersin. Uygulama sırayla dener:
+
+1. **Barkod**: önce daha önce kaydettiğin ürünler, sonra [Open Food Facts](https://world.openfoodfacts.org).
+2. **Claude**: tabaktaki yemeği ya da paketi tanır, porsiyonu ve makroları tahmin eder. claude.ai sayfasında kendi
+   hesabınla, web sitesinde ve mobilde Ayarlar'a yazdığın kendi API anahtarınla çalışır. Anahtar yoksa bu adım atlanır.
+3. **Besin tablosu** (web): paketin arkasındaki tablo cihazda okunur, fotoğraf hiçbir yere gitmez.
+4. **Elle**: hiçbiri olmazsa değerleri yazarsın.
+
+Sonuç kaydedilmeden önce her zaman düzenlenebilir; miktarı değiştirince kalori ve makrolar birlikte değişir.
+"Bir dahaki sefere tanı" açıksa ürün adıyla ve barkoduyla kişisel listene eklenir. Mobilde barkod canlı kamerayla okunur.
+API anahtarı yedeğe girmez; mobilde telefonun güvenli deposunda durur.
+
+**FatSecret:** Resmî API'si gizli anahtarı sunucuda tutmayı şart koşuyor ve Türkiye verisini yalnızca ücretli Premier planda
+veriyor, bu yüzden uygulama doğrudan bağlanmaz. Onun yerine tanınmayan yemekte **FatSecret'te ara** bağlantısı çıkar; oradaki
+"her 100 g - Kaloriler: 179kcal | Yağ: …" satırını yemek kutusuna yapıştırınca değerler okunur.
+
+### Hızlı bağlantılar
+`https://yusuf-karakaya.github.io/kal-app/app/` adresinin sonuna eklenenler doğrudan ilgili yeri açar: `#foto` fotoğraf penceresi, `#yaz` yemek kutusu, `#su-250` 250 ml su ekler.
+`widget/` klasöründeki iPhone widget'ı (Claude uygulaması için) yemek ve suyu kendi içinde kaydeder, bağlantısı açılınca
+kayıtları uygulamaya aktarır. Aynı kayıt iki kez yazılmaz.
+
 ### Makrolar ve hedefler
 - Mifflin-St Jeor ile günlük harcama; amaca göre kalori hedefi (hızlı/yavaş kilo verme, koruma, alma).
 - Protein kilo başına 1,6–1,8 g, yağ kalorinin %28'i, kalanı karbonhidrat. Hepsi elle de değiştirilebilir.
@@ -156,7 +178,8 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
 ### Gizlilik ve parola kilidi
 - **Kod herkese açık, verilerin değil.** Yediklerin, kilon, antrenmanların ve profilin yalnızca kendi
   cihazında (tarayıcının yerel depolaması / telefonun uygulama alanı) tutulur; hiçbir sunucuya,
-  GitHub'a ya da başka bir yere gönderilmez. Uygulamada analiz, reklam ya da izleme kodu yoktur.
+  GitHub'a ya da başka bir yere gönderilmez. Tek istisna senin başlattığın sorgular: okuttuğun barkodun numarası
+  Open Food Facts'e, Claude'u açtıysan çektiğin fotoğraf Claude'a gider. Uygulamada analiz, reklam ya da izleme kodu yoktur.
 - **Parola kilidi (web):** Ayarlar → Parola kilidi ile açılır. Cihazdaki tüm kayıtlar ve aldığın yedekler
   AES-256-GCM ile şifrelenir; anahtar paroladan PBKDF2-SHA256 (300.000 tur) ile türetilir. Parola hiçbir
   yere kaydedilmez, uygulama her açılışta sorar. Parolayı unutursan veriler açılamaz.
@@ -230,6 +253,8 @@ app/
   core.js                    çekirdeğin derlenmiş hali (elle düzenlenmez)
   index.html, app.js, style.css, sw.js
 ```
+
+Barkod ve yazı okuma kitaplıkları `app/vendor/` içindedir; `cd tools/scan-lib && npm install && npm run build` ile yeniden üretilir.
 
 Çekirdekte bir değişiklik yaptıktan sonra `cd mobile && npm run test:core && npm run build:web`
 çalıştırarak testleri koştur ve web sürümünü güncelle.

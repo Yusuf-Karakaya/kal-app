@@ -33,7 +33,25 @@
         {
           "color": "#2f7d4f"
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Barkod okutmak ve yemeğin fotoğrafını çekmek için kamera kullanılır.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Yemeğin ya da paketin fotoğrafını seçmek için galeri kullanılır.",
+          "cameraPermission": "Barkod okutmak ve yemeğin fotoğrafını çekmek için kamera kullanılır.",
+          "microphonePermission": false
+        }
+      ],
+      ["expo-secure-store", { "faceIDPermission": false }]
     ]
   }
 }

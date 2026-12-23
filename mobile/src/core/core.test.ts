@@ -731,4 +731,136 @@ test('antrenman günü kalori ve protein hedefi artar', () => {
   assert.equal(goalsOn({ ...base, trainingBoost: false }, futureMon).cal, base.goals.cal);
 });
 
+/* ---------- fotoğraftan tanıma, etiket, barkod, widget ---------- */
+import {
+  addScanItems, applyWidgetLog, energyMatches, offUrl, ownByBarcode, parseNutritionLabel, parseOffProduct, parseQuantity, parseQuickLink,
+  parseFatsecret, fatsecretUrl, parseVision, parseVisionMessage, pickVisionModel, setScanGrams, setScanValue, validBarcode, visionRequest,
+} from './index';
+
+test('barkod denetimi', () => {
+  assert.ok(validBarcode('8690526063508') && validBarcode('5449000000996') && validBarcode('96385074'));
+  assert.ok(!validBarcode('8690526063507') && !validBarcode('123') && !validBarcode('abc'));
+  assert.ok(offUrl('8690526063508').includes('/v3.4/product/8690526063508.json'));
+});
+
+const OFF = { status: 'success', product: { product_name: 'Burçak Milk Chocolate Biscuits 114 g', brands: 'Eti', quantity: '114 g', product_quantity: 114,
+  nutriments: { 'energy-kcal_100g': 489, 'energy-kj_100g': 2048, proteins_100g: 7, carbohydrates_100g: 59.8, fat_100g: 23.8 } } };
+test('Open Food Facts ürünü', () => {
+  const { result, name } = parseOffProduct(OFF, '8690526063508');
+  assert.equal(name, 'Eti Burçak Milk Chocolate Biscuits');
+  const it = result!.items[0];
+  assert.deepEqual([it.grams, it.kcal, it.unit, it.barcode], [114, 557, 'g', '8690526063508']);
+  assert.equal(result!.check, false);
+  assert.equal(setScanGrams(it, 50).kcal, 245);
+  assert.equal(parseOffProduct({ product: { product_name: 'X' } }, '1').result, null);
+  assert.equal(parseOffProduct({ status: 'failure' }, '1').result, null);
+  // Yalnızca kJ girilmiş içecek
+  const d = parseOffProduct({ product: { product_name: 'Ayran', quantity: '20 cl', nutriments: { 'energy-kj_100g': '150', proteins_100g: 1.7, carbohydrates_100g: 2.4, fat_100g: 1.8 } } }, '2').result!.items[0];
+  assert.deepEqual([d.unit, d.grams, d.per100.kcal], ['ml', 200, 36]);
+  assert.deepEqual(parseQuantity('6 x 30 g'), { amount: 180, unit: 'g' });
+  assert.deepEqual(parseQuantity('1,5 L'), { amount: 1500, unit: 'ml' });
+});
+
+test('besin etiketi metni', () => {
+  const tr = parseNutritionLabel(`BESİN DEĞERLERİ    100 g    Porsiyon (30 g)
+Enerji (kJ/kcal) 2048 / 489   614 / 147
+Yağ (g) 23,8 7,1
+- Doymuş Yağ (g) 13,9 4,2
+Karbonhidrat (g) 59,8 17,9
+- Şekerler (g) 26,4 7,9
+Lif (g) 4,3 1,3
+Protein (g) 7,0 2,1
+Tuz (g) 0,80 0,24`)!;
+  assert.deepEqual(tr.items[0].per100, { kcal: 489, p: 7, c: 59.8, f: 23.8 });
+  assert.equal(tr.items[0].grams, 30);
+  assert.equal(tr.check, false);
+  // Kaçan ondalık virgülü ve ikiye bölünmüş enerji satırı
+  const bad = parseNutritionLabel('100 ml için\nEnerji 190 kJ\n45 kcal\nYağ 0 g\nKarbonhidrat 112 g\nProtein O,1 g')!;
+  assert.deepEqual([bad.items[0].unit, bad.items[0].per100.kcal, bad.items[0].per100.c, bad.items[0].per100.p], ['ml', 45, 11.2, 0.1]);
+  // Porsiyon sütunu önce
+  const swap = parseNutritionLabel('Porsiyon 25 g   100 g\nEnerji kcal 125 500\nYağ 7,5 30\nKarbonhidrat 12,5 50\nProtein 2,5 10')!;
+  assert.deepEqual(swap.items[0].per100, { kcal: 500, p: 10, c: 50, f: 30 });
+  // "(g)" bazen "(9)" ya da "(9g)" okunur
+  const nine = parseNutritionLabel('100 g\nEnerji (kJ/kcal) 2048 / 489\nYağ (9g) 23,8\nKarbonhidrat (9) 59,8\nProtein (9g) 7,0')!;
+  assert.deepEqual(nine.items[0].per100, { kcal: 489, p: 7, c: 59.8, f: 23.8 });
+  const en = parseNutritionLabel('Nutrition per 100 g\nEnergy 1500 kJ\nFat 10 g\nof which saturates 5 g\nCarbohydrate 50 g\nProtein 17 g')!;
+  assert.deepEqual([en.items[0].per100.kcal, en.items[0].per100.f], [359, 10]);
+  assert.equal(parseNutritionLabel('Afiyet olsun\nSoğuk içiniz'), null);
+  assert.ok(energyMatches({ kcal: 489, p: 7, c: 59.8, f: 23.8 }) && !energyMatches({ kcal: 489, p: 7, c: 5.9, f: 2.3 }));
+});
+
+test('FatSecret satırı', () => {
+  const a = parseFatsecret('Mantı\nher 100 g - Kaloriler: 179kcal | Yağ: 4,76g | Karb: 25,93g | Prot: 8,07g')!.items[0];
+  assert.deepEqual([a.name, a.grams, a.kcal, a.p, a.c, a.f], ['Mantı', 100, 179, 8.1, 25.9, 4.8]);
+  const b = parseFatsecret('Etli Mantı\nher 1 kase - Kaloriler: 306kcal | Yağ: 11,89g | Karb: 27,78g | Prot: 20,13g\nDiğer Boyutlar:\n1 porsiyon - 306kcal, 1 adet - 29kcal, 100 g - 191kcal')!;
+  assert.deepEqual([b.items[0].grams, b.items[0].kcal, b.items[0].per100.kcal.toFixed(0)], [160, 306, '191']);
+  const c = parseFatsecret('her 2 çorba kaşığı - Kaloriler: 90kcal | Yağ: 5g | Karb: 9g | Prot: 1g')!;
+  assert.deepEqual([c.items[0].grams, c.items[0].kcal], [30, 90]);
+  assert.equal(parseFatsecret('2 yumurta ve 1 kase çorba'), null);
+  assert.ok(fatsecretUrl('etli mantı').endsWith('q=etli%20mant%C4%B1'));
+});
+
+test('Claude yanıtı denetlenir', () => {
+  const body = JSON.stringify({ items: [{ name: 'Mantı', grams: 300, unit: 'g', kcal: 540, p: 21, c: 66, f: 21 }, { name: 'Bozuk', grams: 0, unit: 'g', kcal: 5, p: 0, c: 0, f: 0 }], note: 'Tahmin' });
+  const ok = parseVisionMessage({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: body }] })!;
+  assert.deepEqual(ok.items.map((i) => [i.name, i.grams, i.kcal, i.p]), [['Mantı', 300, 540, 21]]);
+  for (const stop of ['refusal', 'max_tokens', 'schema_enforcement_failed']) assert.equal(parseVisionMessage({ stop_reason: stop, content: [{ type: 'text', text: body }] }), null);
+  assert.equal(parseVision(null).items.length, 0);
+  assert.equal(setScanValue(ok.items[0], 'kcal', 600).per100.kcal, 200);
+  assert.equal(pickVisionModel(['claude-sonnet-x', 'claude-opus-y', 'claude-opus-x']), 'claude-opus-y');
+  assert.equal(pickVisionModel([]), undefined);
+  const req = visionRequest('m', 'AAA');
+  assert.equal((req.messages[0].content[0] as any).source.data, 'AAA');
+});
+
+test('fotoğraftan öğrenilen yemek sonra yazıyla ve barkodla tanınır', () => {
+  const k = '2026-12-23';
+  const it = parseOffProduct(OFF, '8690526063508').result!.items[0];
+  const d = addScanItems(structuredClone(DEFAULT_DATA), k, [it], 'ara', true);
+  assert.equal(d.days[k].food[0].cal, 557);
+  assert.equal(d.days[k].food[0].name, '114 g Eti Burçak Milk Chocolate Biscuits');
+  const own = ownByBarcode(d, '8690526063508')!;
+  assert.deepEqual([own.source, own.items[0].kcal, own.items[0].grams], ['own', 557, 114]);
+  assert.equal(ownByBarcode(d, '96385074'), null);
+  const r = parseMealText('50 g eti burçak milk chocolate biscuits', d.customFoods).items[0];
+  assert.deepEqual([r.kcal, r.food!.id.startsWith('custom:')], [244, true]);
+  assert.ok(r.p > 3);
+  // İçecek su hedefine de sayılır, öğrenme kapalıysa listeye girmez
+  const e = addScanItems(structuredClone(DEFAULT_DATA), k, [{ ...it, name: 'Limonata', unit: 'ml', grams: 200 }], 'ara', false);
+  assert.equal(e.days[k].water[0].ml, 180);
+  assert.deepEqual(e.customFoods, {});
+  // Eski, yalnızca kalorili kayıtlar bozulmaz
+  assert.equal(parseMealText('2 porsiyon zart zurt', { 'zart zurt': 150 }).items[0].kcal, 300);
+});
+
+test('hızlı bağlantı ve widget aktarımı', () => {
+  assert.deepEqual(parseQuickLink('#foto'), { action: { type: 'photo' } });
+  assert.deepEqual(parseQuickLink('#su-250'), { action: { type: 'water', ml: 250 } });
+  assert.deepEqual(parseQuickLink('#yaz&w=abc.def-200'), { action: { type: 'text' }, log: 'abc.def-200' });
+  assert.deepEqual(parseQuickLink('#<script>'), {});
+  const now = new Date(2026, 11, 23, 13, 0).getTime();
+  const b = (n: number) => (now - n * 60000).toString(36);
+  const since = b(600);
+  const egg = `${b(30)}~yumurta~100`, wat = `${b(20)}-250`, tea = `${b(10)}~cay~100`;
+  const one = applyWidgetLog(structuredClone(DEFAULT_DATA), [since, egg, wat, tea].join('.'), now);
+  const k = '2026-12-23';
+  assert.equal(one.added, 3);
+  assert.equal(one.data.days[k].food[0].name, '2 adet Haşlanmış yumurta');
+  assert.equal(one.data.days[k].food[0].meal, 'ogle');
+  assert.equal(one.data.days[k].water[0].ml, 250);
+  assert.equal(one.data.days[k].water[1].drink, 'cay');
+  // Widget'ta seçilen öğün saatten önce gelir
+  assert.equal(applyWidgetLog(structuredClone(DEFAULT_DATA), `${since}.${egg}~2`, now).data.days[k].food[0].meal, 'aksam');
+  // Aynı bağlantı tekrar açılınca çift yazılmaz
+  assert.equal(applyWidgetLog(one.data, [since, egg, wat, tea].join('.'), now).added, 0);
+  // Widget'ta geri alınan silinir
+  const undo = applyWidgetLog(one.data, [since, wat].join('.'), now).data;
+  assert.deepEqual([undo.days[k].food.length, undo.days[k].water.length], [0, 1]);
+  // Uygulamada silinen geri gelmez
+  const del = { ...one.data, days: { [k]: { food: [], water: [] } } };
+  assert.equal(applyWidgetLog(del, [since, egg].join('.'), now).data.days[k].food.length, 0);
+  // Bozuk ya da gelecekteki kayıtlar yok sayılır
+  assert.equal(applyWidgetLog(structuredClone(DEFAULT_DATA), `${since}.${(now + 9e8).toString(36)}-250.${b(5)}~olmayan~50.x`, now).added, 0);
+});
+
 console.log(`✓ toplam ${passed} test geçti`);

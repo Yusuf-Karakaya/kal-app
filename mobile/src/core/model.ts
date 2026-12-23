@@ -1,6 +1,6 @@
 // Ortak veri modeli ve saf (yan etkisiz) işlemler. Web ve mobil sürüm aynı JSON yapısını kullanır.
 import { FOOD_BY_ID } from './foods';
-import { ParsedItem } from './parse';
+import { CustomFoods, ParsedItem } from './parse';
 
 export type Meal = 'kahvalti' | 'ogle' | 'aksam' | 'ara';
 export const MEALS: Record<Meal, string> = { kahvalti: 'Kahvaltı', ogle: 'Öğle', aksam: 'Akşam', ara: 'Ara öğün' };
@@ -92,8 +92,8 @@ export interface Data {
   goals: Goals;
   reminders: Reminders;
   days: Record<string, Day>;
-  /** Kullanıcının kendi yemekleri: ad -> 1 porsiyon kcal */
-  customFoods: Record<string, number>;
+  /** Kullanıcının kendi yemekleri: ad -> 1 porsiyon kcal ya da fotoğraftan öğrenilen tam değerler */
+  customFoods: CustomFoods;
   /** Tarih -> kilo (kg) */
   weights: Record<string, number>;
   /** Su için hızlı içecek düğmeleri (foods.ts kimlikleri) */
@@ -116,6 +116,10 @@ export interface Data {
   extraActivities?: Record<string, Activity[]>;
   /** Tarih -> salon aktivitesi -> yapılan program (A, B ya da serbest) */
   gymLog?: Record<string, Record<string, 'A' | 'B' | 'free'>>;
+  /** Ana ekran widget'ından işlenmiş su kayıtları (çift yazılmasın diye) */
+  widgetSeen?: string[];
+  /** Fotoğraf tanıma için kullanıcının kendi Claude API anahtarı; yalnızca bu cihazda durur, yedeğe girmez */
+  aiKey?: string;
   /** Haftalık diyet planı: ofis günleri, plandan yenen öğünler, takviyeler, alışveriş işaretleri (bkz. plan.ts) */
   plan?: {
     office: boolean[];

@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   Data, FOOD_BY_ID, MEALS, MEAL_ORDER, Meal, ParseResult, addDays, addDrink, addFoodEntry, addParsedItems, addWater,
   copyMeal, dailyInsights, fmt, fmt1, guessMeal, hhmm, learnFood, logStreak, mealTotals, moveEntry, parseMealText,
   recentFoods, removeEntry, scaleEntry, sumItems, totals, waterGoalOn, waterStreak,
-  goalsOn,
+  goalsOn, fatsecretUrl, parseFatsecret,
 } from '../data';
+import ScanSheet, { ScanStart } from './ScanSheet';
 import { Btn, Card, Chip, Input, MacroBars, Ring, Segmented, styles as ui, useTheme } from '../ui';
 
 interface Props {
@@ -30,11 +31,14 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
   const [parsed, setParsed] = useState<ParseResult>(EMPTY);
   const [unknownKcal, setUnknownKcal] = useState<Record<string, string>>({});
   const [customMl, setCustomMl] = useState('');
+  const [scan, setScan] = useState<ScanStart | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
 
   // Yazdıkça ayrıştır
   useEffect(() => {
     const h = setTimeout(() => {
+      const pasted = parseFatsecret(text);
+      if (pasted) { setText(''); setScan(pasted); return; }
       const r = parseMealText(text, data.customFoods);
       setParsed(r);
       // Miktarı yazılmış ama tanınmayan yemeklere ortalama porsiyon tahmini önceden yazılır (düzeltilebilir)
@@ -90,6 +94,7 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
 
   return (
     <View style={{ gap: 14 }}>
+      {scan && <ScanSheet data={data} dayKey={dayKey} meal={meal} start={scan} commit={commit} onClose={() => setScan(null)} />}
       <View style={ui.row}>
         <Ring
           ratio={t.cal / g.cal}
@@ -129,6 +134,11 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
           multiline
           style={{ minHeight: 64, textAlignVertical: 'top' }}
         />
+        <View style={ui.row}>
+          <Btn kind="ghost" label="Barkod" onPress={() => setScan('barcode')} style={{ flex: 1 }} />
+          <Btn kind="ghost" label="Fotoğraf" onPress={() => setScan('camera')} style={{ flex: 1 }} />
+          <Btn kind="ghost" label="Galeri" onPress={() => setScan('library')} style={{ flex: 1 }} />
+        </View>
         <Segmented options={MEAL_OPTIONS} value={meal} onChange={(m) => { setMeal(m); setMealPinned(true); }} />
 
         {(parsed.items.length > 0 || parsed.unknownItems.length > 0) && (
@@ -139,7 +149,7 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
                   <Text style={{ color: c.text, fontWeight: '600' }}>{it.label}</Text>
                   <Text style={{ color: c.muted, fontSize: 12 }}>
                     {it.food?.id.startsWith('custom:')
-                      ? 'Kişisel yemeğin'
+                      ? `Kişisel yemeğin${it.p || it.c || it.f ? ` · P ${fmt1(it.p)} · K ${fmt1(it.c)} · Y ${fmt1(it.f)}` : ''}`
                       : `${fmt(it.grams)} ${it.food?.group === 'icecek' ? 'ml' : 'g'} · P ${fmt1(it.p)} · K ${fmt1(it.c)} · Y ${fmt1(it.f)}${it.hydrationMl ? ` · 💧 ${fmt(it.hydrationMl)} ml` : ''}`}
                   </Text>
                 </View>
@@ -156,6 +166,7 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
                   <Text style={{ color: c.muted, fontSize: 12 }}>
                     {u.sure ? `Tam tanımadım; ortalama bir porsiyon tahmini (~${u.guess} kcal) yazdım. Doğrusunu yazarsan “${u.name}” adıyla öğrenirim.` : `Bunu tanımadım. Yemekse kalorisini yaz (ortalama porsiyon ~${u.guess} kcal), “${u.name}” adıyla öğrenirim.`}
                   </Text>
+                  <Text accessibilityRole="link" onPress={() => Linking.openURL(fatsecretUrl(u.name))} style={{ color: c.leaf, fontWeight: '600', fontSize: 12, paddingVertical: 4 }}>FatSecret'te ara</Text>
                 </View>
                 <TextInput
                   value={unknownKcal[u.text] ?? ''}
@@ -294,7 +305,7 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
               <Text style={[s.groupText, { color: c.muted }]}>{fmt(t.water)} ML</Text>
             </View>
             {[...day.water].sort((a, b) => a.t - b.t).map((w) => {
-              const f = w.drink ? FOOD_BY_ID[w.drink] : undefined;
+              const f = w.drink ? FOOD_BY_ID[w.drink] ?? (w.drink.startsWith('custom:') ? { name: w.drink.slice(7) } : undefined) : undefined;
               return (
                 <Row
                   key={w.id}

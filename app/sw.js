@@ -1,6 +1,8 @@
 // Service worker: çevrimdışı önbellek + bildirim tıklama
-const CACHE = 'kal-v17';
-const ASSETS = ['./', './index.html', './style.css', './core.js', './app.js', './manifest.json', './icon.svg'];
+const CACHE = 'kal-v18';
+// Fotoğraf tanıma dosyaları büyük ve değişmez: ilk kullanımda inip sürümler arasında kalır
+const VENDOR = 'kal-vendor-1';
+const ASSETS = ['./', './index.html', './style.css', './core.js', './scan.js', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
@@ -9,13 +11,27 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== VENDOR).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  const own = url.origin === self.location.origin;
+  // Barkod sorgusu ve Claude istekleri önbelleğe girmez
+  if (!own && !/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return;
+  if (own && url.pathname.includes('/vendor/')) {
+    e.respondWith(caches.open(VENDOR).then(async (c) => {
+      const hit = await c.match(e.request);
+      if (hit) return hit;
+      const res = await fetch(e.request);
+      if (res.ok) c.put(e.request, res.clone());
+      return res;
+    }));
+    return;
+  }
   e.respondWith(
     fetch(e.request)
       .then((res) => {

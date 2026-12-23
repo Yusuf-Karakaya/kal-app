@@ -615,3 +615,39 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .grid-form label.chk-row { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--text); font-size: .9rem; }
 .grid-form label.chk-row input { width: 20px; height: 20px; accent-color: var(--leaf); }
 .grid-form label.chk-row .hint { margin: 0; flex-basis: 100%; }
+
+/* Fotoğraftan ekleme */
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.scan-row { margin-top: 8px; }
+.scan-row .btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; padding-inline: 8px; }
+.scan-row .btn:focus-within { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.scan-row svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+#scanBox { align-items: flex-end; padding: 0; z-index: 60; }
+.sheet {
+  width: 100%; max-width: 560px; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 22px 22px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); text-align: left;
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.sheet-head h2 { margin: 0; font-size: 1.2rem; }
+#scanImg { display: block; width: 100%; max-height: 190px; object-fit: cover; border-radius: 14px; margin-bottom: 10px; }
+#scanStatus { margin: 0 0 12px; font-size: .92rem; line-height: 1.45; }
+#scanBox.busy #scanStatus::before {
+  content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
+  border: 2px solid var(--line); border-top-color: var(--leaf); border-radius: 50%; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #scanBox.busy #scanStatus::before { animation-duration: 3s; } }
+#scanAi { margin-bottom: 12px; }
+.fs-link { color: var(--leaf); font-weight: 600; font-size: .85rem; text-underline-offset: 3px; }
+#scanFs { display: inline-block; padding: 6px 0; margin-bottom: 8px; }
+.sc-item { background: var(--sunk); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.sc-item input { background: var(--card); min-width: 0; width: 100%; }
+.sc-row { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 8px; }
+.sc-row .del { border: none; background: none; color: var(--muted); padding: 10px 6px; cursor: pointer; }
+.sc-row .chip-btn { min-width: 44px; min-height: 42px; }
+.sc-amt { flex: 1; }
+.sc-item label { font-size: .75rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sc-grid input { padding-inline: 8px; font-variant-numeric: tabular-nums; }
+#scanForm .switch { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+#scanForm .switch input { flex: none; }

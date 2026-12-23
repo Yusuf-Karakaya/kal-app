@@ -268,13 +268,23 @@ export function cleanName(segment: string): string {
   return out.join(' ');
 }
 
-/** Kullanıcının kendi eklediği yemekler (ad -> 1 porsiyon kcal) ayrıştırmada da tanınır */
-export function customFoodsToFoods(custom: Record<string, number>): Food[] {
-  return Object.entries(custom).map(([name, kcal]) => ({
-    id: 'custom:' + name, name, aliases: [name.toLocaleLowerCase('tr-TR')],
-    // 1 porsiyon = 100 "birim" kabul edilir; makro bilinmiyor
-    kcal, p: 0, c: 0, f: 0, unit: 'porsiyon', grams: 100, units: { porsiyon: 100, adet: 100 }, group: 'diger',
-  }));
+/** Fotoğraftan ya da etiketten öğrenilen yemek: değerler "grams" kadar 1 porsiyon içindir */
+export interface CustomFood { kcal: number; p: number; c: number; f: number; grams: number; unit?: 'ml'; barcode?: string }
+/** Ad -> 1 porsiyonun kalorisi (elle öğretilen) ya da tam değerler (fotoğraftan) */
+export type CustomFoods = Record<string, number | CustomFood>;
+
+/** Kullanıcının kendi eklediği yemekler ayrıştırmada da tanınır */
+export function customFoodsToFoods(custom: CustomFoods): Food[] {
+  return Object.entries(custom).map(([name, v]): Food => {
+    const base = { id: 'custom:' + name, name, aliases: [name.toLocaleLowerCase('tr-TR')], unit: 'porsiyon', group: 'diger' as const };
+    // Yalnızca kalorisi bilinen: 1 porsiyon = 100 "birim" kabul edilir; makro bilinmiyor
+    if (typeof v === 'number') return { ...base, kcal: v, p: 0, c: 0, f: 0, grams: 100, units: { porsiyon: 100, adet: 100 } };
+    const k = 100 / v.grams;
+    return {
+      ...base, kcal: v.kcal * k, p: v.p * k, c: v.c * k, f: v.f * k, grams: v.grams,
+      units: { porsiyon: v.grams, adet: v.grams, paket: v.grams }, ...(v.unit === 'ml' ? { hydration: 0.9, group: 'icecek' as const } : {}),
+    };
+  });
 }
 
 /* ---------- sos / niteleyici katmanı ---------- */
@@ -511,7 +521,7 @@ const PHRASES: [RegExp, string][] = [
 ];
 
 /** Serbest metni yemeklere ayırır */
-export function parseMealText(text: string, customFoods: Record<string, number> = {}): ParseResult {
+export function parseMealText(text: string, customFoods: CustomFoods = {}): ParseResult {
   const extra: IndexedAlias[] = customFoodsToFoods(customFoods).map((food) => {
     const tokens = fold(food.name).split(/\s+/);
     return { food, tokens, len: tokens.join('').length, order: -1 };
@@ -592,7 +602,7 @@ export function sumItems(items: ParsedItem[]) {
 }
 
 /** Ada göre arama (otomatik tamamlama için) */
-export function searchFoods(query: string, limit = 8, customFoods: Record<string, number> = {}): Food[] {
+export function searchFoods(query: string, limit = 8, customFoods: CustomFoods = {}): Food[] {
   const q = fold(query.trim());
   if (q.length < 2) return [];
   const all = [...customFoodsToFoods(customFoods), ...FOODS];

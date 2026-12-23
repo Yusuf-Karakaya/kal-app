@@ -70,6 +70,11 @@
         <div class="seg" id="mealSeg" role="group" aria-label="Öğün"></div>
         <div id="parsePreview" class="preview" hidden></div>
         <button class="btn full" id="addParsed" disabled>Ekle</button>
+        <div class="btn-row scan-row">
+          <label class="btn ghost file-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg> Fotoğraf çek<input type="file" class="vh" accept="image/*" capture="environment" data-scan-file /></label>
+          <label class="btn ghost file-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m5 17 4.5-5 3.5 3.5 2.5-2.5 3.5 4"/><circle cx="15.5" cy="9" r="1.2"/></svg> Galeriden seç<input type="file" class="vh" accept="image/*" data-scan-file /></label>
+        </div>
+        <p class="hint">Listede yoksa yemeğin, paketin, barkodun ya da besin tablosunun fotoğrafını çek; tanıyıp değerleri doldursun.</p>
         <p class="hint">Değerler porsiyon başına tahmindir. İçtiğin su, çay, ayran gibi içecekler su hedefine de sayılır.</p>
 
         <div class="sub-head">Son yediklerin</div>
@@ -322,6 +327,18 @@
         </form>
       </div>
 
+      <div class="card" id="aiCard">
+        <h2>Fotoğraf tanıma</h2>
+        <p class="hint" id="aiMsg" role="status"></p>
+        <form id="aiForm" class="grid-form">
+          <label class="full">Claude API anahtarı <input type="password" id="aiKey" autocomplete="off" placeholder="sk-ant-…" /></label>
+          <button type="submit" class="btn full" id="aiSave">Kaydet ve dene</button>
+          <button type="button" class="btn danger full" id="aiRemove" hidden>Anahtarı sil</button>
+          <p class="hint full">Tabaktaki yemeği tanımak için gerekir. Anahtarı platform.claude.com adresinde oluşturursun; ücretlidir ve claude.ai aboneliğinden ayrıdır, fotoğraf başına birkaç sent tutar. Anahtar yalnızca bu cihazda durur, yedeğe girmez. Parola kilidini açarsan o da şifrelenir.</p>
+        </form>
+        <p class="hint">Fotoğraf yalnızca Claude açıkken Claude'a gönderilir. Barkod okununca sadece barkod numarası Open Food Facts'e sorulur. Kayıtların hiçbir yere gönderilmez.</p>
+      </div>
+
       <div class="card">
         <h2>Yedek</h2>
         <p class="hint">Yedek metni web ve mobil sürüm arasında verilerini taşımak için de kullanılır.</p>
@@ -379,6 +396,29 @@
     </div>
   </div>
 
+  <div class="overlay" id="scanBox" hidden>
+    <div class="dialog sheet" role="dialog" aria-modal="true" aria-labelledby="scanTitle">
+      <div class="sheet-head">
+        <h2 id="scanTitle">Fotoğraftan ekle</h2>
+        <button type="button" class="icon-btn small" id="scanClose" aria-label="Kapat">✕</button>
+      </div>
+      <img id="scanImg" alt="Seçtiğin fotoğraf" hidden />
+      <p id="scanStatus" role="status"></p>
+      <button type="button" class="btn ghost full" id="scanAi" hidden>Claude'u aç</button>
+      <a class="fs-link" id="scanFs" target="_blank" rel="noopener noreferrer" hidden>FatSecret'te ara, bulduğun satırı ad kutusuna yapıştır</a>
+      <form id="scanForm" hidden>
+        <div id="scanItems"></div>
+        <div class="seg" id="scanMeal" role="group" aria-label="Öğün"></div>
+        <label class="switch" id="scanLearnWrap"><input type="checkbox" id="scanLearn" checked /> Bir dahaki sefere tanı</label>
+        <button type="submit" class="btn full" id="scanAdd">Ekle</button>
+      </form>
+      <div class="btn-row scan-row">
+        <label class="btn ghost file-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg> Fotoğraf çek<input type="file" class="vh" accept="image/*" capture="environment" data-scan-file /></label>
+        <label class="btn ghost file-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m5 17 4.5-5 3.5 3.5 2.5-2.5 3.5 4"/><circle cx="15.5" cy="9" r="1.2"/></svg> Galeriden seç<input type="file" class="vh" accept="image/*" data-scan-file /></label>
+      </div>
+    </div>
+  </div>
+
   <div class="lock" id="lock" hidden>
     <form class="lock-box" id="unlockForm">
       <div class="lock-icon" aria-hidden="true">🔒</div>
@@ -405,6 +445,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="core.js"></script>
+  <script src="scan.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

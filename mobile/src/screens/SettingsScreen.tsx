@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { ACTIVITY_TYPES, Activity, Data, Profile, Reminders, calcGoals, fmt, isTime, migrate, setWeight, todayKey } from '../data';
+import { aiErrorText, loadAiKey, removeAiKey, saveAiKey } from '../claude';
 import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
 
 interface Props {
@@ -30,6 +31,41 @@ const INTERVALS = [
   { value: 90, label: '1,5 sa' },
   { value: 120, label: '2 sa' },
 ];
+
+/** Claude anahtarı veriyle birlikte değil, telefonun güvenli deposunda durur */
+function AiCard() {
+  const c = useTheme();
+  const [on, setOn] = useState(false);
+  const [key, setKey] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => { loadAiKey().then((k) => setOn(!!k)); }, []);
+  const save = async () => {
+    if (!key.trim()) return setMsg('Anahtarı yapıştır.');
+    setMsg('Anahtar deneniyor…');
+    try {
+      await saveAiKey(key.trim());
+      setKey('');
+      setOn(true);
+      setMsg('Anahtar kaydedildi.');
+    } catch (e) {
+      setMsg(aiErrorText(e) + ' Anahtar kaydedilmedi.');
+    }
+  };
+  return (
+    <Card title="Fotoğraf tanıma">
+      <Text style={{ color: c.muted, fontSize: 13 }}>
+        {msg || (on ? 'Claude açık: paketleri ve tabaktaki yemekleri tanır.' : 'Claude kapalı: şu an yalnızca barkod tanınıyor.')}
+      </Text>
+      <Input value={key} onChangeText={setKey} placeholder="sk-ant-..." accessibilityLabel="Claude API anahtarı" secureTextEntry autoCapitalize="none" autoCorrect={false} />
+      <Btn label={on ? 'Anahtarı değiştir' : 'Kaydet ve dene'} onPress={save} />
+      {on && <Btn kind="danger" label="Anahtarı sil" onPress={() => removeAiKey().then(() => { setOn(false); setMsg('Anahtar silindi.'); })} />}
+      <Text style={{ color: c.muted, fontSize: 12, lineHeight: 17 }}>
+        Anahtarı platform.claude.com adresinde oluşturursun; ücretlidir ve claude.ai aboneliğinden ayrıdır, fotoğraf başına birkaç sent tutar.
+        Telefonun güvenli deposunda durur, yedeğe girmez. Fotoğraf yalnızca Claude'a, barkod numarası yalnızca Open Food Facts'e gönderilir.
+      </Text>
+    </Card>
+  );
+}
 
 type NumKey = 'age' | 'height' | 'weight' | 'target' | 'kb' | 'cal' | 'water' | 'p' | 'c' | 'f';
 const toNums = (d: Data): Record<NumKey, string> => ({
@@ -200,11 +236,13 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
         <Btn kind="ghost" label="Test bildirimi gönder" onPress={onTest} />
       </Card>
 
+      <AiCard />
+
       <Card title="Yedek">
         <Text style={{ color: c.muted, fontSize: 13 }}>
           Yedek, web sürümüyle aynı biçimdedir. Web sürümünde “Yedeği kopyala” ile aldığın metni buraya yapıştırarak verilerini taşıyabilirsin.
         </Text>
-        <Btn kind="ghost" label="Yedeği paylaş" onPress={() => Share.share({ message: JSON.stringify(data) })} />
+        <Btn kind="ghost" label="Yedeği paylaş" onPress={() => Share.share({ message: JSON.stringify({ ...data, aiKey: undefined }) })} />
         <Input value={importText} onChangeText={setImportText} placeholder="Yedek metnini yapıştır" multiline style={{ minHeight: 70 }} />
         <Btn
           kind="ghost"
