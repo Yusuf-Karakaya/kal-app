@@ -154,7 +154,7 @@ export const BRAND_ALIAS_ADD: Record<string, string> = {
   'misir-gevregi': 'kellogg corn flakes|kelloggs|ülker gevrek',
   salca: 'tat salça|tukaş salça|öncü salça|burcu salça|tat biber salçası',
   makarna: 'filiz makarna|barilla|pastavilla|nuh un ankara|ankara makarna|oba makarna',
-  'findik-kremasi': 'nocciolata|fiskobirlik kreması|nutymax',
+  'findik-kremasi': 'çikolatalı fındık kreması|nocciolata|fiskobirlik kreması|nutymax',
   cips: 'lays klasik|ruffles originals|doritos risk|cheetos peynirli',
   'enerji-icecegi': 'burn|xl energy|redbull sugarfree|monster energy',
   kola: 'cola turka|pepsi cola',

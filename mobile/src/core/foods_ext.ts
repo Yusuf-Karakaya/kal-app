@@ -364,6 +364,8 @@ export const EXT_ROWS: ExtRow[] = [
 
 /** Mevcut yemeklere eklenecek ek adlar (marka, yöresel ad, yaygın yazımlar) */
 export const ALIAS_ADD: Record<string, string> = {
+  'cekirdek': 'çiğdem',
+  'portakal-suyu': 'sıkma portakal suyu|taze sıkılmış portakal suyu|taze portakal suyu',
   balik: 'çipura|çipura ızgara|levrek ızgara|alabalık ızgara|mezgit tava',
   hunkar: 'alinazik|ali nazik kebap',
   ciger: 'tavuk ciğeri|tavuk ciğer|ciğer sote',

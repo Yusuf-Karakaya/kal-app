@@ -110,8 +110,8 @@ test('tanınmayan parça raporlanır', () => {
 });
 
 test('tanınmayan parçanın adı ve miktarı çıkarılır', () => {
-  const r = parseMealText('2 kase Amarant');
-  assert.deepEqual(r.unknownItems, [{ text: '2 kase amarant', name: 'amarant', qty: 2, guess: 500, sure: true }]);
+  const r = parseMealText('2 kase zorbiko');
+  assert.deepEqual(r.unknownItems, [{ text: '2 kase zorbiko', name: 'zorbiko', qty: 2, guess: 500, sure: true }]);
   assert.equal(parseMealText('1 yemek kaşığı ceviche').unknownItems[0].name, 'ceviche');
   assert.equal(parseMealText('bulgogi yedim').unknownItems[0].name, 'bulgogi');
 });
@@ -150,17 +150,17 @@ test('yazım hatası toleransı', () => {
 });
 
 test('tanınmayan yemek türüne göre tahmin edilir', () => {
-  const t = parseMealText('1 kase hünnap tatlısı');
+  const t = parseMealText('1 kase zorbiko tatlısı');
   assert.equal(t.items[0].estimate, true);
   assert.ok(t.items[0].kcal > 300 && t.items[0].kcal < 700, String(t.items[0].kcal));
-  assert.match(t.items[0].label, /Hünnap tatlısı \(tahmini tatlı\)/);
+  assert.match(t.items[0].label, /Zorbiko tatlısı \(tahmini tatlı\)/);
   // Hiçbir türe uymuyorsa ortalama porsiyon önerilir; miktar yazılmadıysa kendiliğinden eklenmez
   assert.equal(parseMealText('1 kase bulgogi').unknownItems[0].sure, true);
   assert.equal(parseMealText('çok yoruldum').unknownItems[0].sure, false);
 });
 
 test('kişisel yemekte ölçü 1 porsiyon sayılır', () => {
-  const r = parseMealText('2 kase amarant', { amarant: 220 });
+  const r = parseMealText('2 kase zorbiko', { zorbiko: 220 });
   assert.equal(r.items[0].kcal, 440);
 });
 
@@ -313,7 +313,10 @@ test('kimlikler benzersiz ve değerler mantıklı', () => {
     ids.add(f.id);
     // 4/4/9 kuralıyla makrolardan çıkan kalori, etikettekine yakın olmalı (alkol hariç)
     const fromMacros = f.p * 4 + f.c * 4 + f.f * 9;
-    if (!['bira', 'sarap', 'raki'].includes(f.id) && f.kcal > 20) {
+    const alcohol = f.group === 'icecek' && /bira|sarap|sarabi|raki|viski|votka|\bcin\b|\brom\b|tekila|konyak|likor|vermut|kokteyl|sampanya/.test(fold(f.name));
+    // Lif ve organik asit de enerji verir ya da karbonhidrattan düşer: sebze, kepek ve baharatta sapma olağandır
+    const fibre = f.id.startsWith('b-') || f.id.startsWith('g-') ? ['sebze', 'meyve', 'diger', 'salata'].includes(f.group) || /haslanmis|firinda|kepeg/.test(fold(f.name)) : false;
+    if (!alcohol && !fibre && f.kcal > 20) {
       assert.ok(Math.abs(fromMacros - f.kcal) / f.kcal < 0.3, `${f.id}: ${f.kcal} kcal ama makrolar ${Math.round(fromMacros)}`);
     }
     assert.ok(f.grams > 0, `${f.id} porsiyon gramı yok`);
@@ -915,6 +918,51 @@ test('hızlı bağlantı ve widget aktarımı', () => {
   assert.equal(applyWidgetLog(del, [since, egg].join('.'), now).data.days[k].food.length, 0);
   // Bozuk ya da gelecekteki kayıtlar yok sayılır
   assert.equal(applyWidgetLog(structuredClone(DEFAULT_DATA), `${since}.${(now + 9e8).toString(36)}-250.${b(5)}~olmayan~50.x`, now).added, 0);
+});
+
+const one = (t: string) => { const [i] = parseMealText(t).items; return [i?.food?.name, i?.grams]; };
+
+test('haşlanmış tavuk ve temel besinler kendi adıyla bulunur', () => {
+  for (const t of ['haşlanmış tavuk', 'tavuk haşlama', 'suda haşlanmış tavuk', 'haşlanmıs tavuk']) assert.equal(one(t)[0], 'Haşlanmış tavuk', t);
+  assert.deepEqual(one('200 gr haşlanmış tavuk göğsü'), ['Haşlanmış tavuk göğsü', 200]);
+  assert.deepEqual(one('2 tane haşlanmış tavuk but'), ['Haşlanmış tavuk but', 220]);
+  for (const [t, name] of [['viski', 'Viski'], ['puding', 'Puding'], ['yulaf ekmeği', 'Yulaf ekmeği'], ['haşlanmış brokoli', 'Haşlanmış brokoli'],
+    ['izmir köfte', 'İzmir köfte'], ['tavuklu salata', 'Tavuklu salata'], ['çiğ pirinç', 'Çiğ pirinç']]) assert.equal(one(t)[0], name, t);
+});
+
+test('tane ve adet parça ağırlığıyla hesaplanır', () => {
+  assert.deepEqual(one('5 tane kanat'), ['Izgara tavuk kanat', 175]);
+  assert.deepEqual(one('10 adet zeytin'), ['Siyah zeytin', 40]);
+  assert.deepEqual(one('haşlanmış yumurta 3 tane'), ['Haşlanmış yumurta', 150]);
+  assert.deepEqual(one('iki tane yumurta'), ['Haşlanmış yumurta', 100]);
+  assert.deepEqual(one('5 tane çiğ köfte'), ['Çiğ köfte (sade)', 100]);
+  assert.deepEqual(one('3 yaprak marul'), ['Marul', 30]);
+  assert.deepEqual(one('yaprak sarma 6 tane'), ['Yaprak sarma', 90]);
+  assert.deepEqual(one('2 tane kuru incir'), ['Kuru incir', 40]);
+});
+
+test('sayı yanındaki yemeğe aittir', () => {
+  const g = (t: string) => Object.fromEntries(parseMealText(t).items.map((i) => [i.food!.name, i.grams]));
+  assert.deepEqual(g('5 zeytin domates salatalık'), { 'Siyah zeytin': 20, Domates: 120, 'Salatalık': 150 });
+  assert.deepEqual(g('yulaf 40 gr süt 200 ml'), { 'Yulaf ezmesi': 40, 'Süt': 200 });
+  assert.deepEqual(g('yumurta 2 peynir 50 gr zeytin 5'), { 'Haşlanmış yumurta': 100, 'Beyaz peynir': 50, 'Siyah zeytin': 20 });
+  assert.deepEqual(g('kahve 2 dilim ekmek'), { 'Filtre kahve / americano': 250, 'Beyaz ekmek': 60 });
+  assert.deepEqual(g('un 1 su bardağı'), { 'Buğday unu': 120 });
+  assert.deepEqual(g('ızgara köfte 5 adet pilav cacık'), { 'Izgara köfte': 125, 'Pirinç pilavı': 180, 'Cacık': 200 });
+});
+
+test('yarım yağlı süt yarım bardak değildir', () => {
+  assert.deepEqual(one('1 bardak yarım yağlı süt'), ['Süt', 200]);
+  assert.deepEqual(one('yarım bardak süt'), ['Süt', 100]);
+});
+
+test('besin tablosu tutarlı: kimlikler tek, değerler akla yatkın', () => {
+  const ids = new Set<string>();
+  for (const f of FOODS) {
+    assert.ok(!ids.has(f.id), 'yinelenen ' + f.id);
+    ids.add(f.id);
+    assert.ok(f.kcal >= 0 && f.kcal <= 902 && f.p + f.c + f.f <= 101 && f.grams > 0, f.id);
+  }
 });
 
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

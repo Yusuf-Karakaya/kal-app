@@ -55,7 +55,8 @@ export function fold(s: string): string {
 const NUMBER_WORDS: Record<string, number> = {
   bir: 1, bi: 1, iki: 2, uc: 3, dort: 4, bes: 5, alti: 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10,
   onbir: 11, oniki: 12, onbes: 15, yirmi: 20, otuz: 30, kirk: 40, elli: 50, yuz: 100,
-  yarim: 0.5, ceyrek: 0.25, birkac: 2, biraz: 0.5, cift: 2,
+  tek: 1, yarim: 0.5, ceyrek: 0.25, birkac: 3, biraz: 0.5, cift: 2,
+  birer: 1, ikiser: 2, ucer: 3, dorder: 4, beser: 5, onar: 10, altmis: 60, yetmis: 70, seksen: 80, doksan: 90,
 };
 
 // Birimler: yazılış (katlanmış) -> standart ad. Uzunlar önce denenir.
@@ -67,8 +68,12 @@ const UNIT_WORDS: [string, string][] = [
   ['cay kasig', 'çay kaşığı'], ['cay kasik', 'çay kaşığı'],
   ['kibrit kutusu', 'kibrit kutusu'], ['buyuk sise', 'büyük şişe'], ['kucuk sise', 'küçük şişe'],
   ['buyuk paket', 'büyük paket'], ['buyuk kutu', 'büyük kutu'],
+  ['corba kasig', 'yemek kaşığı'], ['corba kasik', 'yemek kaşığı'],
   ['yk', 'yemek kaşığı'], ['tk', 'tatlı kaşığı'],
-  ['adet', 'adet'], ['tane', 'adet'], ['parca', 'adet'],
+  ['adet', 'adet'], ['tane', 'adet'], ['parca', 'parça'],
+  // Sık yapılan yazım hataları ve kısaltmalar
+  ['tne', 'adet'], ['taen', 'adet'], ['adt', 'adet'], ['adat', 'adet'], ['aded', 'adet'], ['atane', 'adet'], ['dane', 'adet'], ['ad', 'adet'],
+  ['demet', 'demet'], ['yaprak', 'yaprak'], ['shot', 'shot'], ['tutam', 'tutam'], ['lokma', 'lokma'],
   ['dilim', 'dilim'], ['kase', 'kase'], ['kap', 'kase'], ['porsiyon', 'porsiyon'], ['porsyon', 'porsiyon'],
   ['tabak', 'tabak'], ['bardak', 'bardak'], ['bardag', 'bardak'], ['fincan', 'fincan'], ['kupa', 'kupa'],
   ['kasik', 'yemek kaşığı'], ['kasig', 'yemek kaşığı'], ['avuc', 'avuç'], ['kutu', 'kutu'], ['sise', 'şişe'],
@@ -83,6 +88,7 @@ const GENERIC_UNITS: Record<string, number> = {
   'su bardağı': 200, 'çay bardağı': 100, bardak: 200, kupa: 250, fincan: 70,
   'yemek kaşığı': 15, 'tatlı kaşığı': 7, 'çay kaşığı': 4, avuç: 30, kase: 250, tabak: 300,
   kepçe: 150, 'kibrit kutusu': 30, kutu: 330, şişe: 500, 'küçük şişe': 330, 'büyük şişe': 1500, paket: 50, küp: 5,
+  demet: 100, tutam: 3, lokma: 15, yaprak: 8,
 };
 
 // Kelime sonuna gelebilecek ekler (katlanmış). Kısa adlar için sınırlı liste.
@@ -163,11 +169,22 @@ export function detectMeal(text: string): MealKey | undefined {
   return undefined;
 }
 
+/** Aynı pişirmenin farklı yazılışlarını birleştirir; hem yemek adlarına hem kullanıcı metnine uygulanır */
+export function normalizeCooking(folded: string): string {
+  return folded
+    // "yarım yağlı süt" yarım bardak süt değildir
+    .replace(/\byarim yagli\b/g, 'yarimyagli')
+    .replace(/\b(?:buharda|suda) (?:pismis|pisirilmis|haslanmis|haslama|pisen)\b|\bbuharda\b|\b(?:kaynatilmis|haslanan|haslanik|haslak|haslanms|haslnmis|haslnms|haslamis|hasalnmis|haslanmiz)\b|\bkaynamis (?=yumurta|misir|patates|sebze|et|tavuk)/g, (m) => (m.endsWith(' ') ? 'haslanmis ' : 'haslanmis'))
+    .replace(/\bfirinlanmis\b|\bfirinda (?:pismis|pisirilmis|kizarmis)\b/g, 'firinda')
+    .replace(/\b(?:izgarada|mangalda|barbekude) (?:pismis |pisirilmis )?(?=[a-z])/g, 'izgara ')
+    .replace(/\b(?:kozde|kozlenmis|kozlenmic|kozde pismis) (?=[a-z])/g, 'kozlenmis ');
+}
+
 interface IndexedAlias { food: Food; tokens: string[]; len: number; order: number }
 const ALIAS_INDEX: IndexedAlias[] = FOODS.flatMap((food) =>
   food.aliases.map((a) => {
     // Kullanıcı metniyle aynı biçimde sadeleştir ("mcdonald's" → "mcdonald s")
-    const tokens = fold(a).replace(/[^a-z0-9.,/\s]/g, ' ').trim().split(/\s+/);
+    const tokens = normalizeCooking(fold(a)).replace(/[^a-z0-9.,/\s]/g, ' ').trim().split(/\s+/);
     return { food, tokens, len: tokens.join('').length, order: 0 };
   }),
 );
@@ -369,6 +386,15 @@ function parseSegment(segment: string, extra: IndexedAlias[]): { item: ParsedIte
       qtyIdx.add(i);
     }
   }
+  // "3 adet köfte 150 gr": gram açıkça yazıldıysa sayı değil gram geçerlidir
+  for (let i = 1; i < toks.length - 1; i++) {
+    const g = parseNumberToken(toks[i]);
+    if (g === undefined || qtyIdx.has(i) || !/^(g|gr|gram|ml)$/.test(toks[i + 1])) continue;
+    const first = [...qtyIdx][0];
+    // Baştaki sayı ve ölçüsü düşer
+    const drop = new Set([first, ...(toks[first + 1] && /^(adet|tane|tanesi|parca|dilim|porsiyon|tabak|kase)$/.test(toks[first + 1]) ? [first + 1] : [])]);
+    return parseSegment(toks.filter((_, k) => !drop.has(k)).join(' '), extra);
+  }
   const cand = toks.filter((_, i) => !qtyIdx.has(i));
   if (!cand.length) return undefined;
   // Tek harfli birimler (g, l) yalnızca bir sayıdan hemen sonra geçerli
@@ -386,7 +412,8 @@ function parseSegment(segment: string, extra: IndexedAlias[]): { item: ParsedIte
           const [a1, b1] = w.split(' ');
           const next = cand[j + 1];
           if (cand[j] === a1 && next && !skip.has(j + 1) && next.startsWith(b1) && next.length - b1.length <= 4) return { unit: u, idx: [j, j + 1] };
-        } else if (w.length <= 2) {
+        } else if (w.length <= 2 || w === 'yaprak') {
+          // "yaprak sarma" yemek adıdır; "3 yaprak marul" ölçüdür
           if (cand[j] === w && afterNumber(j)) return { unit: u, idx: [j] };
         } else if (cand[j] === w || (cand[j].startsWith(w) && cand[j].length - w.length <= 4)) {
           return { unit: u, idx: [j] };
@@ -449,8 +476,25 @@ function parseSegment(segment: string, extra: IndexedAlias[]): { item: ParsedIte
   // "domates salatalık" gibi yan yana yazılmış başka bir yemek kaldıysa ayrıca çözülsün
   const used = m.used;
   // "-li/-lı" ekli niteleyiciler ("mantarlı pizza") ayrı yemek sayılmaz
-  const left = cand.filter((t, j) => !used.has(j) && !unitHit?.idx.includes(j) && !FILLER.has(t) && !(t.length > 4 && /(li|lu|siz|suz)$/.test(t)) && !['ustu', 'ustune', 'yaninda', 'arasi'].includes(t));
-  const leftover = left.length && matchFood(left, extra) ? left.join(' ') : undefined;
+  // Yemek adının iki kelimesi arasında kalan söz de ("tavuklu sezar salata") o yemeği niteler
+  const first = Math.min(...used), last = Math.max(...used);
+  const left = cand.filter((t, j) => !used.has(j) && !unitHit?.idx.includes(j) && !FILLER.has(t) && !(t.length > 4 && /(li|lu|siz|suz)$/.test(t)) && !(j > first && j < last) && !['ustu', 'ustune', 'yaninda', 'arasi', 'x', 'boy', 'buyuk', 'kucuk', 'orta', 'iri', 'ufak', 'minik', 'kocaman'].includes(t));
+  const m2 = left.length ? matchFood(left, extra) : undefined;
+  const leftover = m2 && m2.food !== m.food ? left.join(' ') : undefined;
+  if (leftover && m2 && qty !== undefined) {
+    // "5 zeytin domates salatalık": sayı en uzun ada değil, yanındaki yemeğe aittir
+    const at = (words: string[]) => Math.min(...words.map((w) => toks.indexOf(w)));
+    const q0 = Math.min(...qtyIdx);
+    const mine = at([...used].map((j) => cand[j])), other = at([...m2.used].map((k) => left[k]));
+    const otherOwns = other > q0 && (mine < q0 || other < mine) ? mine > q0 : mine < other && other < q0;
+    if (otherOwns) {
+      const own = [...used].sort((a, b) => a - b).map((j) => cand[j]);
+      const rest = toks.slice();
+      for (const w of own) rest.splice(rest.indexOf(w), 1);
+      const r = parseSegment(own.join(' '), extra);
+      if (r?.item.food) return { item: r.item, leftover: rest.join(' ') };
+    }
+  }
   const food = m.food;
   const q = qty ?? 1;
 
@@ -461,13 +505,33 @@ function parseSegment(segment: string, extra: IndexedAlias[]): { item: ParsedIte
   else if (unit === 'ml') { grams = q; unitLabel = 'ml'; }
   else if (unit === 'l') { grams = q * 1000; unitLabel = 'l'; }
   else if (food.id.startsWith('custom:')) { grams = q * 100; unitLabel = unit ?? 'porsiyon'; }
+  // "1 tane mantı", "1 tane cips": tek bir mantı değil bir porsiyon/paket kastedilir
+  else if (unit === 'adet' && q <= (food.unit === 'paket' ? 2 : 1) && (food.units.adet ?? 99) <= 7 && ['porsiyon', 'paket', 'kase'].includes(food.unit)) { grams = q * food.grams; unitLabel = food.unit; }
   else if (unit && food.units[unit] != null) { grams = q * food.units[unit]; unitLabel = unit; }
   else if (unit && unit === 'bardak' && food.units['su bardağı']) { grams = q * food.units['su bardağı']; unitLabel = unit; }
   else if (unit && GENERIC_UNITS[unit] != null) { grams = q * GENERIC_UNITS[unit]; unitLabel = unit; }
+  else if (unit === 'parça' && food.unit !== 'dilim') {
+    // "3 parça tavuk": parça, bütün bir but ya da göğüsten küçüktür
+    const whole = food.units.kare ?? food.units.adet ?? (food.unit === 'porsiyon' ? 40 : food.grams);
+    grams = q * (q > 1 && food.group === 'et' && whole > 80 ? 80 : whole);
+    unitLabel = 'parça';
+  }
+  else if (unit === 'adet' && q >= 4 && ['porsiyon', 'kase', 'tabak'].includes(food.unit)) {
+    // "8 tane …" sekiz porsiyon değildir: parça ağırlığı bilinmiyorsa porsiyonun altıda biri kabul edilir
+    grams = q * (food.units['parça'] ?? food.grams / 6); unitLabel = 'adet';
+  }
   else if (!unit && q < 1 && food.whole) { grams = q * food.whole; unitLabel = ''; }
   else { grams = q * food.grams; unitLabel = food.unit; }
 
-  grams = Math.round(grams);
+  // "1 büyük elma", "2 küçük boy patates": ölçü gram değilse boya göre düzelt
+  let size = '';
+  if (!['g', 'kg', 'ml', 'l'].includes(unitLabel) && !food.id.startsWith('custom:')) {
+    const free = (re: RegExp) => cand.some((t, j) => !m!.used.has(j) && !unitHit?.idx.includes(j) && re.test(t));
+    const own = fold(food.name);
+    if (free(/^(buyuk|kocaman|iri)$/) && !/buyuk/.test(own)) { grams = food.units['büyük'] && !unit ? q * food.units['büyük'] : grams * 1.35; size = 'büyük'; }
+    else if (free(/^(kucuk|minik|ufak)$/) && !/kucuk|mini/.test(own)) { grams = food.units['küçük'] && !unit ? q * food.units['küçük'] : grams * 0.7; size = 'küçük'; }
+  }
+  grams = Math.round(grams) || (grams > 0 ? 1 : 0);
   const n = nutrientsFor(food, grams);
 
   // Sos/niteleyiciler: yemeğin adında zaten yoksa değerine eklenir ("körili tavuk sote" → sote + köri sosu)
@@ -494,7 +558,7 @@ function parseSegment(segment: string, extra: IndexedAlias[]): { item: ParsedIte
       if (cm && !/kizar|pane|tava|citir|nugget/.test(own) && !mods.includes(cm[1])) addMod(cm[1], cm[2], cm[3], cm[4]);
     });
   }
-  const qtyText = unitLabel === 'g' || unitLabel === 'ml' ? `${Math.round(q)} ${unitLabel}` : `${formatQty(q)} ${unitLabel}`.trim();
+  const qtyText = unitLabel === 'g' || unitLabel === 'ml' ? `${Math.round(q)} ${unitLabel}` : `${formatQty(q)} ${unitLabel === 'adet' ? `adet ${size}` : `${size} ${unitLabel}`}`.replace(/\s+/g, ' ').trim();
   const item: ParsedItem = {
     text: segment.trim(),
     food,
@@ -512,13 +576,69 @@ function parseSegment(segment: string, extra: IndexedAlias[]): { item: ParsedIte
 
 // Yaygın kalıpları ayrıştırmadan önce sadeleştir
 const PHRASES: [RegExp, string][] = [
-  [/\b(3\s*u\s*1\s*arada|3\s*u\s*bir\s*arada|ucu\s*bir\s*arada)\b/g, 'hazir kahve'],
+  // "kokoreç yarım ekmek" → "yarım ekmek kokoreç"
+  [/\b(kokorec|doner|kofte|sucuk|tantuni|tavuk) (yarim|ceyrek) ekmek\b/g, '$2 ekmek $1'],
+  [/\bceyrek kokorec\b/g, '0.6 porsiyon kokorec'],
+  [/\byarim kokorec\b/g, '1 porsiyon kokorec'],
+  [/\byumurta ((?:\S+ (?:adet|tane) )?)sahanda\b/g, '$1sahanda yumurta'],
+  [/(?:\bnescafe )?\b(3\s*u\s*1\s*arada|3\s*u\s*bir\s*arada|ucu\s*bir\s*arada)\b/g, 'hazir kahve'],
   [/\byarim ekmek doner\b/g, '1 adet ekmek arasi doner'],
   [/\byarim ekmek kokorec\b/g, '1 porsiyon kokorec'],
   [/\byarim ekmek tantuni\b/g, '1 adet tantuni ekmek'],
   [/\bceyrek ekmek kokorec\b/g, '0.6 porsiyon kokorec'],
-  [/\byarim ekmek (kofte|sucuk|tavuk)\b/g, '1 adet hamburger'],
+  [/\byarim ekmek (?:arasi )?(kofte|sucuk)\b/g, '1 adet $1 ekmek'],
+  [/\byarim ekmek (?:arasi )?tavuk\b/g, '1 adet ekmek arasi tavuk'],
+  // İçinde sayı geçen adlar miktar sanılmasın
+  [/\b7 ?up\b/g, 'gazoz'],
+  [/\bpeynir alti suyu\b/g, 'peyniralti suyu'],
+  [/\bomega ?3\b/g, 'balik yagi'],
+  [/(?:%|\byuzde )\s?(?:0|sifir) (?=sut|yogurt)/g, 'yagsiz '],
+  [/(?:%|\byuzde )\s?(?:100|yuz) /g, ''],
+  [/\byarim (?:cevirme |firin |izgara )?tavuk(?=\s*(?:$|[,;+]|yedim|ve\b))/g, '0.5 adet butun tavuk'],
 ];
+
+const ONES: Record<string, number> = { bir: 1, iki: 2, uc: 3, dort: 4, bes: 5, alti: 6, yedi: 7, sekiz: 8, dokuz: 9 };
+const TENS: Record<string, number> = { on: 10, yirmi: 20, otuz: 30, kirk: 40, elli: 50, altmis: 60, yetmis: 70, seksen: 80, doksan: 90 };
+const O = Object.keys(ONES).join('|'), T = Object.keys(TENS).join('|');
+const COUNT = '(?:adet|tane|tanesi|parca|dilim|dane|tne|adt|ad)';
+const COUNT_WORD = /^(adet|tane|tanesi|dane|tne|adt)$/;
+const NUM = '(\\d+(?:\\.\\d+)?)';
+
+/** Yazıyla ve aralık olarak verilen miktarları tek sayıya indirir: "yüz elli gram", "üç dört tane", "2 adet 50 gramlık" */
+export function normalizeAmounts(folded: string): string {
+  return folded
+    .replace(/\bbir ?kac\b/g, 'birkac')
+    // "2x yumurta", "yumurta x2", "2 x 50 g"
+    .replace(/\b(\d+)\s*[x*×]\s*(?=[a-z\d])/g, '$1 adet ')
+    .replace(/(^|\s)[x*×]\s*(\d+)\b/g, '$1$2 adet')
+    // "yüz elli", "iki yüz", "yirmi beş"
+    .replace(new RegExp(`\\b(?:(${O}) )?yuz(?: (${T}))?(?: (${O}))?\\b`, 'g'), (_, h, t, o) => String((h ? ONES[h] : 1) * 100 + (t ? TENS[t] : 0) + (o ? ONES[o] : 0)))
+    .replace(new RegExp(`\\b(${T}) (${O})\\b`, 'g'), (_, t, o) => String(TENS[t] + ONES[o]))
+    // "iki üç tane" → üst sınır; "3-4 adet" → üst sınır, "200-250 g" → ortası
+    .replace(new RegExp(`\\b(${O})(?: |-|, ?)(${O})\\b`, 'g'), (all, a, b) => (ONES[b] === ONES[a] + 1 ? String(ONES[b]) : all))
+    .replace(/\b(\d+)\s*[-–]\s*(\d+)\b/g, (all, a, b) => (Number(b) <= Number(a) ? all : Number(a) >= 20 ? String((Number(a) + Number(b)) / 2) : b))
+    .replace(/\b(?:(yarim|bir|[\d.]+) )?duzine\b/g, (_, n) => `${(n === 'yarim' ? 0.5 : !n || n === 'bir' ? 1 : Number(n)) * 12} adet`)
+    // "2 adet 50 gramlık köfte" → 100 g
+    .replace(new RegExp(`\\b${NUM} ?${COUNT} ${NUM} ?(gr|g|gram|ml)(?:lik|luk)?\\b`, 'g'), (_, n, g, u) => `${Math.round(Number(n) * Number(g))} ${u}`)
+    .replace(/\b(\d+(?:\.\d+)?) ?(gr|g|gram|ml)(?:lik|luk)\b/g, '$1 $2');
+}
+
+/** "yulaf 40 gr süt 200 ml" gibi, her adın miktarının arkasından geldiği dizi mi? */
+function amountsTrail(toks: string[], extra: IndexedAlias[]): boolean {
+  const isAmount = (w: string) => parseNumberToken(w) !== undefined || w === 'bucuk';
+  let names = 0, i = 0;
+  while (i < toks.length) {
+    const name: string[] = [];
+    while (i < toks.length && !isAmount(toks[i])) name.push(toks[i++]);
+    // Ad tek bir yemek olmalı ve ardından miktar gelmeli
+    const m = name.length && i < toks.length ? matchFood(name, extra) : undefined;
+    if (!m || m.used.size < name.length) return false;
+    while (i < toks.length && isAmount(toks[i])) i++;
+    while (i < toks.length && isUnitWord(toks[i])) i++;
+    names++;
+  }
+  return names > 1;
+}
 
 /** Serbest metni yemeklere ayırır */
 export function parseMealText(text: string, customFoods: CustomFoods = {}): ParseResult {
@@ -530,18 +650,29 @@ export function parseMealText(text: string, customFoods: CustomFoods = {}): Pars
 
   let t = fold(text).replace(/(\d),(\d)/g, '$1.$2');
   for (const [re, rep] of PHRASES) t = t.replace(re, rep);
+  t = normalizeCooking(normalizeAmounts(t));
 
   // Önce virgül, "ve", "ile" gibi ayraçlarla böl
   const parts = t
     .split(/[,;\n+&]|\s(?:ve|ile|bir de|birde|bide|yaninda|ustune|sonra da|arkasindan)\s/)
     .map((p) => p.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    // "yumurta, 2 tane": yalnızca miktar içeren parça önündeki yemeğe aittir
+    .reduce<string[]>((acc, p) => {
+      const ws = p.replace(/(\d)([a-z])/g, '$1 $2').split(/\s+/);
+      const only = ws.some((w) => parseNumberToken(w) !== undefined) && ws.every((w) => parseNumberToken(w) !== undefined || isUnitWord(w) || w === 'bucuk');
+      const prev = acc[acc.length - 1];
+      if (only && prev && !prev.split(/\s+/).some((w) => parseNumberToken(w) !== undefined)) acc[acc.length - 1] = `${prev} ${p}`;
+      else acc.push(p);
+      return acc;
+    }, []);
 
   // Sonra "2 yumurta 1 ekmek" gibi ayraçsız dizileri sayılardan böl
   const segments: string[] = [];
   for (const p of parts) {
     const toks = p.split(/\s+/);
     let cur: string[] = [];
+    const trailing = amountsTrail(toks, extra);
     for (let i = 0; i < toks.length; i++) {
       const isNum = parseNumberToken(toks[i]) !== undefined && toks[i] !== 'biraz';
       const prevIsNum = i > 0 && (parseNumberToken(toks[i - 1]) !== undefined || toks[i - 1] === 'bucuk');
@@ -549,9 +680,29 @@ export function parseMealText(text: string, customFoods: CustomFoods = {}): Pars
       // Sayıdan sonra bir yemek adı gelmiyorsa ("pizza 2 dilim") önceki kalemin miktarıdır
       const restHasFood = () => {
         const rest: string[] = [];
-        for (let j = i + 1; j < toks.length && parseNumberToken(toks[j]) === undefined; j++) rest.push(toks[j]);
-        return !!matchFood(rest.filter((x) => !FILLER.has(x)), extra);
+        // "un 1 su bardağı": ölçünün "su"yu içecek değildir
+        const two = UNIT_WORDS.some(([w]) => w.includes(' ') && w.split(' ')[0] === toks[i + 1] && toks[i + 2]?.startsWith(w.split(' ')[1]));
+        for (let j = i + (two ? 3 : 1); j < toks.length && parseNumberToken(toks[j]) === undefined; j++) rest.push(toks[j]);
+        return matchFood(rest.filter((x) => !FILLER.has(x) && !COUNT_WORD.test(x)), extra) ?? matchFood(rest.filter((x) => !FILLER.has(x)), extra);
       };
+      // "köfte 5 adet pilav cacık": pilav taneyle sayılmaz, 5 adet köftenindir
+      if (isNum && !prevIsNum && cur.length && COUNT_WORD.test(toks[i + 1] ?? '') && !cur.some((w) => parseNumberToken(w) !== undefined)) {
+        const before = matchFood(cur.filter((x) => !FILLER.has(x)), extra), next = restHasFood();
+        if (before?.food.units.adet && next && !next.food.units.adet) {
+          segments.push([...cur, toks[i], toks[i + 1]].join(' '));
+          cur = [];
+          i++;
+          continue;
+        }
+      }
+      // "yulaf 40 gr süt 200 ml": her ad kendinden sonraki miktarı alır
+      if (isNum && !prevIsNum && trailing && cur.length && !cur.some((w) => parseNumberToken(w) !== undefined)) {
+        cur.push(toks[i]);
+        while (i + 1 < toks.length && (isUnitWord(toks[i + 1]) || toks[i + 1] === 'bucuk')) cur.push(toks[++i]);
+        segments.push(cur.join(' '));
+        cur = [];
+        continue;
+      }
       if (isNum && !prevIsNum && cur.length && matchFood(cur.filter((x) => !FILLER.has(x)), extra) && restHasFood()) {
         segments.push(cur.join(' '));
         cur = [];

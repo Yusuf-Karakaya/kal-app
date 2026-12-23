@@ -31,6 +31,8 @@ import { ALIAS_ADD, EXT_ROWS } from './foods_ext';
 import { BRAND_ALIAS_ADD, BRAND_ROWS } from './foods_brands';
 import { CHAIN_ROWS } from './foods_chains';
 import { GEN_ROWS } from './foods_gen';
+import { BASIC_ALIASES, BASIC_ROWS, BASIC_VALUES } from './foods_basic';
+import { chunkGrams, pieceGrams } from './foods_pieces';
 
 const EXTRA_ALIASES: Record<string, string> = { ...ALIAS_ADD };
 for (const [k, v] of Object.entries(BRAND_ALIAS_ADD)) EXTRA_ALIASES[k] = EXTRA_ALIASES[k] ? EXTRA_ALIASES[k] + '|' + v : v;
@@ -106,7 +108,7 @@ const ROWS: Row[] = [
   ['kuru-fasulye', 'Kuru fasulye', 'kuru fasulye|etli kuru fasulye|fasulye', 130, 7, 15, 4.5, 'porsiyon', 250, 'tabak:300,kase:250', 'ana'],
   ['nohut', 'Nohut yemeği', 'nohut|nohut yemeği|etli nohut', 140, 7, 18, 4.5, 'porsiyon', 250, 'tabak:300', 'ana'],
   ['yesil-mercimek', 'Yeşil mercimek yemeği', 'yeşil mercimek|mercimek yemeği', 120, 7, 17, 3, 'porsiyon', 250, '', 'ana'],
-  ['taze-fasulye', 'Zeytinyağlı taze fasulye', 'taze fasulye|zeytinyağlı fasulye', 70, 1.8, 7, 4, 'porsiyon', 200, 'tabak:250', 'ana'],
+  ['taze-fasulye', 'Zeytinyağlı taze fasulye', 'taze fasulye|zeytinyağlı fasulye', 101, 1.9, 8.3, 6.7, 'porsiyon', 200, 'tabak:250', 'ana'],
   ['ispanak', 'Ispanak yemeği', 'ıspanak|ıspanak yemeği', 60, 3, 4, 3.5, 'porsiyon', 200, '', 'ana'],
   ['turlu', 'Türlü', 'türlü|sebze yemeği|güveç', 75, 3, 7, 4, 'porsiyon', 250, '', 'ana'],
   ['karniyarik', 'Karnıyarık', 'karnıyarık', 150, 6, 8, 10.5, 'adet', 200, 'porsiyon:250', 'ana'],
@@ -117,9 +119,9 @@ const ROWS: Row[] = [
   ['manti', 'Mantı', 'mantı|kayseri mantısı', 180, 8, 22, 7, 'porsiyon', 250, 'tabak:300', 'ana'],
   ['patates-yemegi', 'Patates yemeği', 'patates yemeği|etli patates', 100, 4, 13, 4, 'porsiyon', 250, '', 'ana'],
   ['bezelye', 'Bezelye yemeği', 'bezelye|bezelye yemeği', 90, 4.5, 11, 3.5, 'porsiyon', 250, '', 'ana'],
-  ['pilav', 'Pirinç pilavı', 'pilav|pirinç pilavı|tereyağlı pilav|beyaz pilav', 170, 3, 28, 5, 'porsiyon', 180, 'yemek kaşığı:20,tabak:250,kase:200', 'ana'],
+  ['pilav', 'Pirinç pilavı', 'pilav|pirinç pilavı|tereyağlı pilav|beyaz pilav', 170, 3, 28, 5, 'porsiyon', 180, 'yemek kaşığı:20,tabak:250,kase:200,su bardağı:165', 'ana'],
   ['bulgur', 'Bulgur pilavı', 'bulgur|bulgur pilavı', 150, 4, 25, 4, 'porsiyon', 180, 'yemek kaşığı:20,tabak:250', 'ana'],
-  ['makarna', 'Makarna', 'makarna|spagetti|penne|fırın makarna|soslu makarna', 180, 6, 30, 4, 'porsiyon', 200, 'tabak:250', 'ana'],
+  ['makarna', 'Makarna', 'makarna|spagetti|penne|fırın makarna|soslu makarna', 180, 6, 30, 4, 'porsiyon', 200, 'tabak:250,su bardağı:140', 'ana'],
   ['bolonez', 'Bolonez makarna', 'bolonez|kıymalı makarna|spagetti bolonez', 160, 8, 20, 5, 'porsiyon', 300, '', 'ana'],
   ['eriste', 'Erişte', 'erişte', 170, 6, 30, 3, 'porsiyon', 200, '', 'ana'],
   ['kisir', 'Kısır', 'kısır', 140, 3, 20, 6, 'porsiyon', 150, 'yemek kaşığı:25', 'ana'],
@@ -209,12 +211,12 @@ const ROWS: Row[] = [
   ['havuc', 'Havuç', 'havuç', 41, 0.9, 10, 0.2, 'adet', 70, '', 'salata'],
   ['marul', 'Yeşillik', 'roka|maydanoz|dereotu|yeşillik|semizotu|tere', 22, 2, 3, 0.4, 'avuç', 30, 'demet:100', 'salata'],
   ['misir', 'Haşlanmış mısır', 'mısır|haşlanmış mısır|közde mısır|konserve mısır', 96, 3.4, 21, 1.5, 'adet', 150, 'yemek kaşığı:15,kase:150', 'salata'],
-  ['mantar-sote', 'Mantar sote', 'mantar|mantar sote', 70, 3, 4, 5, 'porsiyon', 150, '', 'ana'],
+  ['mantar-sote', 'Mantar sote', 'mantar|mantar sote', 70, 3, 4, 5, 'porsiyon', 150, 'adet:15', 'ana'],
   ['kabak-yemegi', 'Kabak yemeği', 'kabak|kabak yemeği|zeytinyağlı kabak', 55, 1.5, 5, 3.5, 'porsiyon', 200, '', 'ana'],
   ['mucver', 'Mücver', 'mücver', 190, 7, 15, 11, 'adet', 50, 'porsiyon:150', 'ana'],
   ['karnabahar', 'Karnabahar', 'karnabahar|karnabahar kızartması|karnabahar yemeği', 70, 2.5, 6, 4, 'porsiyon', 200, '', 'ana'],
   ['pirasa', 'Zeytinyağlı pırasa', 'pırasa|zeytinyağlı pırasa', 75, 1.5, 9, 4, 'porsiyon', 200, '', 'ana'],
-  ['enginar', 'Zeytinyağlı enginar', 'enginar', 80, 2.5, 9, 4.5, 'adet', 150, '', 'ana'],
+  ['enginar', 'Zeytinyağlı enginar', 'enginar', 120, 3.3, 11.5, 6.7, 'adet', 150, '', 'ana'],
   ['barbunya', 'Zeytinyağlı barbunya', 'barbunya|zeytinyağlı barbunya', 110, 5.5, 14, 4, 'porsiyon', 200, '', 'ana'],
   ['lahana-sarma', 'Etli lahana sarması', 'lahana sarması|lahana dolması|etli lahana', 120, 5, 12, 6, 'adet', 50, 'porsiyon:250', 'ana'],
   ['patlican-kizartma', 'Patlıcan kızartması', 'patlıcan kızartması|kızartma|şakşuka|patlıcan', 180, 1.5, 9, 16, 'porsiyon', 150, '', 'ana'],
@@ -332,14 +334,49 @@ function parseUnits(s: string): Record<string, number> {
   return out;
 }
 
-export const FOODS: Food[] = [...ROWS, ...(EXT_ROWS as Row[]), ...(BRAND_ROWS as Row[]), ...(CHAIN_ROWS as Row[]), ...(GEN_ROWS as Row[])].map(([id, name, aliases, kcal, p, c, f, unit, grams, units, group, extra]) => ({
-  id, name,
-  aliases: [...aliases.split('|'), ...(EXTRA_ALIASES[id] ? EXTRA_ALIASES[id].split('|') : [])].map((a) => a.trim()),
-  kcal, p, c, f, unit, grams,
-  units: { [unit]: grams, ...parseUnits(units) },
-  group,
-  ...extra,
-}));
+/** Türkçe harfleri sadeleştirir (parça ağırlığı desenleri için) */
+const plain = (t: string) => t.toLocaleLowerCase('tr-TR').replace(/[çğıöşüâîû]/g, (ch) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' } as Record<string, string>)[ch]);
+
+const toFood = ([id, name, aliases, kcal, p, c, f, unit, grams, units, group, extra]: Row): Food => {
+  const all: Record<string, number> = { [unit]: grams, ...parseUnits(units) };
+  // "6 tane mantı" altı porsiyon değil altı mantıdır: tane ile sayılanlara parça ağırlığı ekle
+  const piece = all.adet == null ? pieceGrams(plain(name), unit, group) : undefined;
+  if (piece) all.adet = piece;
+  const chunk = all.adet == null && all['parça'] == null ? chunkGrams(plain(name), group) : undefined;
+  if (chunk) all['parça'] = chunk;
+  return {
+    id, name,
+    aliases: [...aliases.split('|'), ...(EXTRA_ALIASES[id] ? EXTRA_ALIASES[id].split('|') : [])].map((a) => a.trim()),
+    kcal, p, c, f, unit, grams, units: all, group, ...extra,
+  };
+};
+
+/** Temel besin tablosu eklenmeden önceki yemekler (tools/gen_basics.py bunu girdi alır) */
+export const BASE_FOODS: Food[] = [...ROWS, ...(EXT_ROWS as Row[]), ...(BRAND_ROWS as Row[]), ...(CHAIN_ROWS as Row[]), ...(GEN_ROWS as Row[])].map(toFood);
+
+/**
+ * Temel besinler ölçülmüş değerlidir: aynı kimlikli satırın yerine geçer, adları da onlara aittir
+ * ("levrek" artık genel "Izgara balık" değil, levrektir). Kendi adını yitiren yemek ilk adını korur.
+ */
+function withBasics(base: Food[]): Food[] {
+  const basics = (BASIC_ROWS as Row[]).map((r) => toFood(r));
+  const replaced = new Map(basics.map((b) => [b.id, b]));
+  const owner = new Map<string, string>();
+  for (const b of basics) for (const a of b.aliases) owner.set(plain(a), b.id);
+  for (const [id, al] of Object.entries(BASIC_ALIASES)) for (const a of al.split('|')) if (!owner.has(plain(a))) owner.set(plain(a), id);
+  const seen = new Set<string>();
+  const rest = base.map((food) => {
+    const hit = replaced.get(food.id);
+    if (hit) { seen.add(food.id); return hit; }
+    const kept = food.aliases.filter((a) => (owner.get(plain(a)) ?? food.id) === food.id);
+    const added = (BASIC_ALIASES[food.id]?.split('|') ?? []).filter((a) => owner.get(plain(a)) === food.id && !kept.includes(a));
+    const v = BASIC_VALUES[food.id];
+    return { ...food, aliases: kept.length + added.length ? [...kept, ...added] : [food.name.toLocaleLowerCase('tr-TR')], ...(v ? { kcal: v[0], p: v[1], c: v[2], f: v[3] } : {}) };
+  });
+  return [...rest, ...basics.filter((b) => !seen.has(b.id))];
+}
+
+export const FOODS: Food[] = withBasics(BASE_FOODS);
 
 export const FOOD_BY_ID: Record<string, Food> = Object.fromEntries(FOODS.map((f) => [f.id, f]));
 

@@ -26,12 +26,15 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
 > *"kahvaltıda 2 haşlanmış yumurta, yarım simit, 1 dilim kaşar ve 2 bardak çay içtim"*
 > → 4 kalem, 394 kcal, 23 g protein; öğün otomatik "Kahvaltı", çay su hedefine 180 ml olarak sayılır.
 
-- **3200+ yemek ve içecek, 9000+ ad**: kahvaltılıklar, çorbalar, ev ve yöresel yemekler (kuzu tandır, beyti,
+- **3900+ yemek ve içecek, 11.500+ ad**: kahvaltılıklar, çorbalar, ev ve yöresel yemekler (kuzu tandır, beyti,
   etli ekmek, keşkek, sini köftesi, çerkez tavuğu…), her sebzenin zeytinyağlısı/etlisi/kızartması/közü/çorbası/
   dolması, 50 balığın ızgara/tava/buğulama/fırın hâli, et ve tavuk parçalarının pişirme çeşitleri, "patatesli tavuk",
   "ayvalı kuzu" gibi ev yemekleri, iç×hamur çeşitleri (ıspanaklı su böreği, kıymalı gözleme, kaşarlı mantarlı tost…),
   pilav ve makarna çeşitleri, kebaplar, köfteler, tatlılar, meyveli içecek ve tatlılar, çaylar, sütlü kahveler.
   Değerler 100 g başına; TürKomp ve USDA FoodData Central temel alınarak tipik tariflerden hesaplanmış tahminlerdir.
+- **Temel besinler resmî tablolardan**: et, tavuk, balık, sebze, bakliyat ve tahılların çiğ, haşlanmış, fırında ve ızgara
+  hâlleri ayrı ayrı (*haşlanmış tavuk göğsü, buharda brokoli, çiğ pirinç, közlenmiş mısır*); peynirler, yağlar, baharatlar,
+  kuruyemişler, içkiler. Alman BLS 4.0 ve USDA SR Legacy değerleri.
 - **Türk markaları**: Ülker, Eti, Torku, Şölen, Tadım, Nestlé, Pınar, Sütaş, Namet, Uno, Dardanel… paket ürünleri
   ambalajdaki besin tablosuna göre (*1 eti tutku, 2 dilim uno tost ekmeği, 1 kutu dardanel ton*).
 - **Zincir restoranlar**: Tavuk Dünyası, Usta Dönerci, Komagene, Sbarro ve Mado ürünleri
@@ -39,11 +42,12 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
 - **Sos ve niteleyiciler**: *körili, kremalı, kaşarlı, sucuklu, ballı, tereyağlı, kızarmış/pane* gibi ekler
   yemeğin üstüne eklenir ("körili tavuk sote" → tavuk sote + köri sosu). *-sız/-süz* yokluk bildirir (*misosuz*).
 - **Yazım hatası toleransı**: *tavkk sote, mercimel çorbası, lahmacum, iskendr* doğru yemeğe eşleşir.
-- **Her yemeğe bir değer**: veritabanında olmayan bir yemek türüne göre tahmin edilir (*hünnap tatlısı* → tatlı
+- **Her yemeğe bir değer**: veritabanında olmayan bir yemek türüne göre tahmin edilir (*alıç tatlısı* → tatlı
   ortalaması, "tahmini" etiketiyle). Hiçbir türe uymuyorsa ortalama bir porsiyon önerilir; doğrusunu yazarsan öğrenir.
 - **Türkçe anlama**: yazıyla sayılar (*iki, yarım, bir buçuk*), ölçüler (*su bardağı, yemek kaşığı, dilim,
   kase, 150 gr, 330 ml*), ekli kelimeler (*ekmeği, çayı*), Türkçe karaktersiz yazım (*corba, yogurt*),
-  sonda yazılan miktar (*pizza 2 dilim*), niteleyiciler (*peynirli tost* → tost).
+  adetle yazım (*5 tane kanat, 10 adet zeytin, 3-4 tane badem, 2 adet 50 gramlık köfte*: her yemeğin parça ağırlığıyla),
+  sonda yazılan miktar (*pizza 2 dilim, yulaf 40 gr süt 200 ml*), niteleyiciler (*peynirli tost* → tost).
 - **Öğrenir**: tanımadığı yemeğin kalorisini bir kez yazarsın, bir dahaki sefere kendisi hesaplar.
 - **Hızlı tekrar**: son yediklerin tek dokunuşla eklenir; dünkü öğünü "↻ Dün" ile tekrarlarsın.
 - **Düzenleme**: kayda dokunup porsiyonu ½×, 1,5×, 2× yaparsın ya da başka öğüne taşırsın.
@@ -242,6 +246,8 @@ mobile/
     foods_ext.ts             genişletilmiş veritabanı: yöresel, dünya mutfağı, markalar, ek adlar
     foods_brands.ts          Türk markalarının paket ürünleri (Open Food Facts verisiyle)
     foods_chains.ts          zincir restoran ürünleri (zincirlerin besin değeri tabloları)
+    foods_basic.ts           temel besinler, resmî tablolardan (tools/gen_basics.py ile üretilir, elle düzenlenmez)
+    foods_pieces.ts          "tane/adet" için parça ağırlıkları
     foods_gen.ts             tarif şablonlarından üretilmiş ~2500 yemek (tools/gen_foods.py ile yeniden üretilir)
     plan.ts                  haftalık diyet planı: öğünler, kutular, alışveriş listesi, takviyeler
     parse.ts                 Türkçe doğal dil ayrıştırıcı
@@ -293,6 +299,10 @@ bir HTML dosyasına dönüştürür (claude.ai Artifact sayfası olarak yayınla
 - Yağ oranı: ABD Donanması çevre yöntemi (Hodgdon & Beckett, 1984); ölçü yoksa Deurenberg (1991) BMI tahmini.
 - Besin değerleri: TürKomp (Ulusal Gıda Kompozisyon Veri Tabanı) ve USDA FoodData Central (CC0, kamu malı)
   ham malzeme değerleri üzerinden tipik tariflerle hesaplanıp yuvarlanmıştır; markalı ürünlerde ambalaj ortalamaları.
+- Temel besinler (`tools/gen_basics.py` → `foods_basic.ts`): Bundeslebensmittelschlüssel (BLS) 4.0, Max Rubner-Institut,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), DOI [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20251217-134202-0);
+  USDA SR Legacy değerleri: Food nutrition data from TempoLife (tempolife.app), CC-BY-4.0. Değerler yuvarlandı, adlar Türkçeleştirildi;
+  tabloda olmayan yöresel yemeklerin değerleri tipik tariften tahmindir.
 - Markalı paket ürünler: [Open Food Facts](https://world.openfoodfacts.org) (ODbL) ambalaj kayıtları; tutarsız kayıtlar
   ambalaj ortalamalarıyla düzeltildi.
 - Zincir restoranlar: Tavuk Dünyası resmî besin tablosu; Sbarro ve Usta Dönerci için neyediginibil.com. Zincirin porsiyon
