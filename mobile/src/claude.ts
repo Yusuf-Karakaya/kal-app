@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import {
-  Data, ScanResult, VISION_BETA, offUrl, ownByBarcode, parseOffProduct, parseVisionMessage, pickVisionModel, visionRequest,
+  Data, ScanResult, VISION_BETA, VISION_SIDE, offUrl, ownByBarcode, parseOffProduct, parseVisionMessage, pickVisionModel, visionRequest,
 } from './core';
 
 const KEY = 'kal-claude-key';
@@ -62,7 +62,7 @@ export async function saveAiKey(key: string): Promise<void> {
 
 export async function askClaude(key: string, uri: string, width: number, height: number, signal: AbortSignal): Promise<ScanResult> {
   const ctx = ImageManipulator.manipulate(uri);
-  if (Math.max(width, height) > 1568) ctx.resize(width >= height ? { width: 1568, height: null } : { width: null, height: 1568 });
+  if (Math.max(width, height) > VISION_SIDE) ctx.resize(width >= height ? { width: VISION_SIDE, height: null } : { width: null, height: VISION_SIDE });
   const jpeg = await (await ctx.renderAsync()).saveAsync({ base64: true, compress: 0.86, format: SaveFormat.JPEG });
   if (!jpeg.base64) throw new Error('image');
   const msg = await claude(key, '/messages', visionRequest(await findModel(key, signal), jpeg.base64), signal);

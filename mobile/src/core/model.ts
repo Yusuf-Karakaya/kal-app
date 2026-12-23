@@ -1,6 +1,6 @@
 // Ortak veri modeli ve saf (yan etkisiz) işlemler. Web ve mobil sürüm aynı JSON yapısını kullanır.
 import { FOOD_BY_ID } from './foods';
-import { CustomFoods, ParsedItem } from './parse';
+import { CustomFood, CustomFoods, ParsedItem } from './parse';
 
 export type Meal = 'kahvalti' | 'ogle' | 'aksam' | 'ara';
 export const MEALS: Record<Meal, string> = { kahvalti: 'Kahvaltı', ogle: 'Öğle', aksam: 'Akşam', ara: 'Ara öğün' };
@@ -317,6 +317,25 @@ export function learnFood(data: Data, name: string, kcalPerPortion: number): Dat
   const n = name.trim().toLocaleLowerCase('tr-TR');
   if (!n || !(kcalPerPortion > 0)) return data;
   return { ...data, customFoods: { ...data.customFoods, [n]: Math.round(kcalPerPortion) } };
+}
+
+/** Kişisel listeyi ada göre sıralı verir */
+export const customFoodList = (data: Data): [string, number | CustomFood][] =>
+  Object.entries(data.customFoods).sort(([a], [b]) => a.localeCompare(b, 'tr'));
+
+/** Kayıtlı yemeğin değerlerini düzeltir; gram yoksa yalnızca 1 porsiyonun kalorisi tutulur. Geçersizse null */
+export function editCustomFood(data: Data, name: string, v: { kcal: number; p: number; c: number; f: number; grams: number }): Data | null {
+  const old = data.customFoods[name];
+  if (old === undefined || !(v.kcal >= 0) || v.kcal > 9000) return null;
+  if (!v.grams) return typeof old === 'number' && !v.p && !v.c && !v.f && v.kcal > 0 ? { ...data, customFoods: { ...data.customFoods, [name]: Math.round(v.kcal) } } : null;
+  if (!(v.grams > 0 && v.grams <= 5000) || ![v.p, v.c, v.f].every((x) => x >= 0) || v.p + v.c + v.f > v.grams * 1.06) return null;
+  const extra = typeof old === 'object' ? { ...(old.unit ? { unit: old.unit } : {}), ...(old.barcode ? { barcode: old.barcode } : {}) } : {};
+  return { ...data, customFoods: { ...data.customFoods, [name]: { kcal: Math.round(v.kcal), p: round1(v.p), c: round1(v.c), f: round1(v.f), grams: v.grams, ...extra } } };
+}
+
+export function removeCustomFood(data: Data, name: string): Data {
+  const { [name]: _drop, ...customFoods } = data.customFoods;
+  return { ...data, customFoods };
 }
 
 /** Ayrıştırıcıdan gelen kalemleri ekler (yemekler + içeceklerin sıvı katkısı) */

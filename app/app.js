@@ -459,6 +459,7 @@ function renderSettings() {
   renderLockSettings();
   renderActivitiesSettings();
   renderAiSettings();
+  renderMyFoods();
 }
 
 function updateMacroSum() {
@@ -1457,13 +1458,27 @@ function bindEvents() {
   $('#exportBtn').onclick = async () => {
     const { aiKey: _key, ...safe } = data; // API anahtarı yedeğe girmez
     const json = JSON.stringify(lock ? await encryptJson(safe, lock.key, lock.salt) : safe);
+    const filename = `kal-yedek-${K.todayKey()}.json`;
+    // claude.ai sayfası dosyayı kendi onay penceresiyle kaydeder; olmazsa aşağıda panoya kopyalanır
+    if (EMBEDDED() && window.claude && window.claude.use) {
+      try {
+        const downloads = await window.claude.use('downloads');
+        if (downloads) {
+          await downloads.save({ filename, data: json });
+          toast(lock ? 'Şifreli yedek dosyası verildi. Açmak için parolan gerekir.' : 'Yedek dosyası verildi.');
+          return;
+        }
+      } catch (e) {
+        if (e && e.code === 'declined') return;
+      }
+    }
     const done = () => toast(lock ? 'Şifreli yedek panoya kopyalandı. Açmak için parolan gerekir.' : 'Yedek panoya kopyalandı. Bir not dosyasına yapıştırıp sakla.');
     if (navigator.clipboard) navigator.clipboard.writeText(json).then(done).catch(() => fallbackCopy(json));
     else fallbackCopy(json);
     try {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      a.download = `kal-yedek-${K.todayKey()}.json`;
+      a.download = filename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch { /* indirme engelli olabilir */ }
@@ -1640,6 +1655,7 @@ async function init() {
   bindPlan();
   bindActivitiesSettings();
   bindScan();
+  bindMyFoods();
   renderDrinks();
   render();
 

@@ -339,11 +339,18 @@
         <p class="hint">Fotoğraf yalnızca Claude açıkken Claude'a gönderilir. Barkod okununca sadece barkod numarası Open Food Facts'e sorulur. Kayıtların hiçbir yere gönderilmez.</p>
       </div>
 
+      <div class="card" id="foodsCard" hidden>
+        <h2>Kaydettiğin yemekler</h2>
+        <p class="hint">Fotoğraftan ya da yazarak öğrettiğin yemekler. Yanlış olanı düzelt ya da sil; günlüğündeki eski kayıtlar değişmez.</p>
+        <input type="search" id="foodsFind" placeholder="Ara" aria-label="Kaydettiğin yemeklerde ara" hidden />
+        <div id="foodsList"></div>
+      </div>
+
       <div class="card">
         <h2>Yedek</h2>
         <p class="hint">Yedek metni web ve mobil sürüm arasında verilerini taşımak için de kullanılır.</p>
         <div class="btn-row">
-          <button type="button" class="btn ghost" id="exportBtn">Yedeği kopyala</button>
+          <button type="button" class="btn ghost" id="exportBtn">Yedek al</button>
           <label class="btn ghost file-btn">Dosyadan yükle<input type="file" id="importFile" accept="application/json,.json,.txt" hidden /></label>
         </div>
         <textarea id="importText" rows="2" placeholder="ya da yedek metnini buraya yapıştır"></textarea>
@@ -402,7 +409,7 @@
         <h2 id="scanTitle">Fotoğraftan ekle</h2>
         <button type="button" class="icon-btn small" id="scanClose" aria-label="Kapat">✕</button>
       </div>
-      <img id="scanImg" alt="Seçtiğin fotoğraf" hidden />
+      <button type="button" id="scanImgBtn" aria-label="Fotoğrafı büyüt" hidden><img id="scanImg" alt="Seçtiğin fotoğraf" /></button>
       <p id="scanStatus" role="status"></p>
       <button type="button" class="btn ghost full" id="scanAi" hidden>Claude'u aç</button>
       <a class="fs-link" id="scanFs" target="_blank" rel="noopener noreferrer" hidden>FatSecret'te ara, bulduğun satırı ad kutusuna yapıştır</a>

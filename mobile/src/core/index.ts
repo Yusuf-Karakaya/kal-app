@@ -6,4 +6,5 @@ export * from './insights';
 export * from './workout';
 export * from './body';
 export * from './plan';
+export * from './label';
 export * from './scan';

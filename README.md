@@ -54,10 +54,16 @@ Listede olmayan bir şey yediğinde **Fotoğraf çek** ya da **Galeriden seç** 
 1. **Barkod**: önce daha önce kaydettiğin ürünler, sonra [Open Food Facts](https://world.openfoodfacts.org).
 2. **Claude**: tabaktaki yemeği ya da paketi tanır, porsiyonu ve makroları tahmin eder. claude.ai sayfasında kendi
    hesabınla, web sitesinde ve mobilde Ayarlar'a yazdığın kendi API anahtarınla çalışır. Anahtar yoksa bu adım atlanır.
-3. **Besin tablosu** (web): paketin arkasındaki tablo cihazda okunur, fotoğraf hiçbir yere gitmez.
+3. **Besin tablosu** (web): paketin arkasındaki tablo cihazda okunur, fotoğraf hiçbir yere gitmez. Okuyucu ilk kullanımda
+   bir kez iner (yaklaşık 11 MB) ve sonra internetsiz çalışır. Tablo yan dursa, koyu zeminli ya da iki sütunlu olsa da 100 g
+   değerleri alınır; kalori ile makrolar (ve varsa porsiyon sütunu) birbirini tutmuyorsa uyarı çıkar. Tablonun kesilmiş
+   görüntüsü rakamların üstünde durur.
 4. **Elle**: hiçbiri olmazsa değerleri yazarsın.
 
 Sonuç kaydedilmeden önce her zaman düzenlenebilir; miktarı değiştirince kalori ve makrolar birlikte değişir.
+Barkodla bulunan ya da daha önce kaydedilen ürünün fotoğrafında besin tablosu da görünüyorsa ikisi karşılaştırılır; farklıysa
+paketteki değerler yazılır. Kaydettiğin yemekleri Ayarlar'daki **Kaydettiğin yemekler** bölümünden düzeltebilir ya da silebilirsin.
+
 "Bir dahaki sefere tanı" açıksa ürün adıyla ve barkoduyla kişisel listene eklenir. Mobilde barkod canlı kamerayla okunur.
 API anahtarı yedeğe girmez; mobilde telefonun güvenli deposunda durur.
 
@@ -254,7 +260,9 @@ app/
   index.html, app.js, style.css, sw.js
 ```
 
-Barkod ve yazı okuma kitaplıkları `app/vendor/` içindedir; `cd tools/scan-lib && npm install && npm run build` ile yeniden üretilir.
+Barkod ve etiket okuma kitaplıkları `app/vendor/` içindedir; `cd tools/scan-lib && npm install && npm run build` ile yeniden üretilir.
+Yazıyı PP-OCRv6 modeli (PaddleOCR, Apache-2.0) ONNX Runtime Web (MIT) üzerinde okur (`tools/scan-lib/label-ocr.mjs`); satırları tabloya
+çevirip sınayan kısım `mobile/src/core/label.ts` içindedir.
 
 Çekirdekte bir değişiklik yaptıktan sonra `cd mobile && npm run test:core && npm run build:web`
 çalıştırarak testleri koştur ve web sürümünü güncelle.
@@ -296,7 +304,7 @@ bir HTML dosyasına dönüştürür (claude.ai Artifact sayfası olarak yayınla
 
 ## Yedeği taşımak
 
-Web sürümünde **Ayarlar → Yedeği kopyala**, mobil sürümde **Ayarlar → Yedeği paylaş** ile alınan
+Web sürümünde **Ayarlar → Yedek al**, mobil sürümde **Ayarlar → Yedeği paylaş** ile alınan
 metin, diğer sürümde **Yedeği içe aktar** alanına yapıştırılarak veriler taşınabilir.
 
 ## Bu repo hakkında

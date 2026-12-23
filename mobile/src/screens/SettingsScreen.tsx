@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, Switch, Text, View } from 'react-native';
-import { ACTIVITY_TYPES, Activity, Data, Profile, Reminders, calcGoals, fmt, isTime, migrate, setWeight, todayKey } from '../data';
+import { ACTIVITY_TYPES, Activity, Data, Profile, Reminders, calcGoals, customFoodList, editCustomFood, fmt, isTime, migrate, removeCustomFood, setWeight, todayKey } from '../data';
 import { aiErrorText, loadAiKey, removeAiKey, saveAiKey } from '../claude';
 import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
 
@@ -31,6 +31,58 @@ const INTERVALS = [
   { value: 90, label: '1,5 sa' },
   { value: 120, label: '2 sa' },
 ];
+
+/** Fotoğraftan ya da yazarak öğretilen yemekler: düzeltme ve silme */
+function FoodsCard({ data, onSave }: Pick<Props, 'data' | 'onSave'>) {
+  const c = useTheme();
+  const [open, setOpen] = useState('');
+  const [v, setV] = useState({ grams: '', kcal: '', p: '', c: '', f: '' });
+  const [err, setErr] = useState('');
+  const list = customFoodList(data);
+  if (!list.length) return null;
+  const show = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+  const num = (s: string) => { const n = Number(s.replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : 0; };
+  const toggle = (name: string, f: (typeof list)[number][1]) => {
+    const o = typeof f === 'number' ? { kcal: f, p: 0, c: 0, f: 0, grams: 0 } : f;
+    setErr('');
+    setOpen(open === name ? '' : name);
+    setV({ grams: o.grams ? show(o.grams) : '', kcal: show(o.kcal), p: show(o.p), c: show(o.c), f: show(o.f) });
+  };
+  const save = (name: string) => {
+    const next = editCustomFood(data, name, { grams: num(v.grams), kcal: num(v.kcal), p: num(v.p), c: num(v.c), f: num(v.f) });
+    if (!next) return setErr(num(v.grams) ? 'Değerler tutmuyor: makroların toplamı miktarı geçemez.' : 'Makro yazmak için miktarı da yaz.');
+    setOpen('');
+    onSave(next, 'Kayıt düzeltildi');
+  };
+  return (
+    <Card title="Kaydettiğin yemekler">
+      <Text style={{ color: c.muted, fontSize: 13 }}>Yanlış olanı düzelt ya da sil; günlüğündeki eski kayıtlar değişmez.</Text>
+      {list.map(([name, f]) => (
+        <View key={name} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingVertical: 10, gap: 8 }}>
+          <Text accessibilityRole="button" onPress={() => toggle(name, f)} style={{ color: c.text, fontSize: 15, minHeight: 24 }}>
+            {name}{'  '}
+            <Text style={{ color: c.muted, fontSize: 13 }}>{typeof f === 'number' ? `1 porsiyon · ${fmt(f)} kcal` : `${show(f.grams)} ${f.unit ?? 'g'} · ${fmt(f.kcal)} kcal`}</Text>
+          </Text>
+          {open === name && (
+            <>
+              {([['grams', 'Miktar (g/ml)'], ['kcal', 'kcal'], ['p', 'Protein (g)'], ['c', 'Karbonhidrat (g)'], ['f', 'Yağ (g)']] as const).map(([k, l]) => (
+                <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Text style={{ color: c.muted, fontSize: 13, width: 120 }}>{l}</Text>
+                  <Input value={v[k]} onChangeText={(t) => setV({ ...v, [k]: t })} keyboardType="decimal-pad" accessibilityLabel={l} style={{ flex: 1 }} />
+                </View>
+              ))}
+              {!!err && <Text style={{ color: c.over, fontSize: 13 }}>{err}</Text>}
+              <Btn label="Kaydet" onPress={() => save(name)} />
+              <Btn kind="danger" label="Sil" onPress={() => Alert.alert('Kayıt silinsin mi?', name, [
+                { text: 'Vazgeç', style: 'cancel' }, { text: 'Sil', style: 'destructive', onPress: () => onSave(removeCustomFood(data, name), 'Kayıt silindi') },
+              ])} />
+            </>
+          )}
+        </View>
+      ))}
+    </Card>
+  );
+}
 
 /** Claude anahtarı veriyle birlikte değil, telefonun güvenli deposunda durur */
 function AiCard() {
@@ -238,9 +290,11 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
 
       <AiCard />
 
+      <FoodsCard data={data} onSave={onSave} />
+
       <Card title="Yedek">
         <Text style={{ color: c.muted, fontSize: 13 }}>
-          Yedek, web sürümüyle aynı biçimdedir. Web sürümünde “Yedeği kopyala” ile aldığın metni buraya yapıştırarak verilerini taşıyabilirsin.
+          Yedek, web sürümüyle aynı biçimdedir. Web sürümünde “Yedek al” ile aldığın metni buraya yapıştırarak verilerini taşıyabilirsin.
         </Text>
         <Btn kind="ghost" label="Yedeği paylaş" onPress={() => Share.share({ message: JSON.stringify({ ...data, aiKey: undefined }) })} />
         <Input value={importText} onChangeText={setImportText} placeholder="Yedek metnini yapıştır" multiline style={{ minHeight: 70 }} />

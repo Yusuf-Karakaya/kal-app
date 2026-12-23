@@ -616,6 +616,19 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .grid-form label.chk-row input { width: 20px; height: 20px; accent-color: var(--leaf); }
 .grid-form label.chk-row .hint { margin: 0; flex-basis: 100%; }
 
+/* Kaydedilen yemekler */
+#foodsFind { width: 100%; margin-bottom: 8px; }
+.mf { border-top: 1px solid var(--line); }
+.mf summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; min-height: 44px; cursor: pointer; list-style: none; }
+.mf summary::-webkit-details-marker { display: none; }
+.mf summary b { font-weight: 600; overflow-wrap: anywhere; }
+.mf summary span { color: var(--muted); font-size: .82rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mf form { padding-bottom: 14px; }
+.mf label { font-size: .75rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; margin-bottom: 8px; }
+.mf input { width: 100%; min-width: 0; }
+.mf .err { color: var(--over); font-size: .85rem; margin: 0 0 8px; }
+.mf .err:empty { display: none; }
+
 /* Fotoğraftan ekleme */
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 .scan-row { margin-top: 8px; }
@@ -629,7 +642,12 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .sheet-head h2 { margin: 0; font-size: 1.2rem; }
-#scanImg { display: block; width: 100%; max-height: 190px; object-fit: cover; border-radius: 14px; margin-bottom: 10px; }
+#scanImgBtn { display: block; width: 100%; padding: 0; border: none; background: none; margin-bottom: 10px; cursor: zoom-in; border-radius: 14px; }
+#scanImgBtn[hidden] { display: none; }
+#scanImgBtn.big { cursor: zoom-out; }
+#scanImg { display: block; width: 100%; max-height: 190px; object-fit: cover; border-radius: 14px; }
+#scanImgBtn.table #scanImg { max-height: 250px; object-fit: contain; background: var(--sunk); }
+#scanImgBtn.big #scanImg { max-height: none; object-fit: contain; }
 #scanStatus { margin: 0 0 12px; font-size: .92rem; line-height: 1.45; }
 #scanBox.busy #scanStatus::before {
   content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
@@ -649,5 +667,7 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .sc-item label { font-size: .75rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .sc-grid input { padding-inline: 8px; font-variant-numeric: tabular-nums; }
+.sc-per { margin: 8px 0 0; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sc-per:empty { display: none; }
 #scanForm .switch { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
 #scanForm .switch input { flex: none; }

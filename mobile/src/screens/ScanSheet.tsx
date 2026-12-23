@@ -107,7 +107,7 @@ export default function ScanSheet({ data, dayKey, meal: firstMeal, start, onClos
     try {
       const r = await askClaude(key, a.uri, a.width, a.height, signal);
       if (signal.aborted) return;
-      if (r.items.length) showResult(r, `Claude'un tahmini. ${r.note ?? ''}`.trim());
+      if (r.items.length) showResult(r, `${r.read ? 'Claude tablodan okudu.' : 'Claude\'un tahmini.'} ${r.note ?? ''}`.trim());
       else manual('Claude fotoğrafta yiyecek göremedi. Başka bir fotoğraf çek ya da değerleri aşağıya yaz.');
     } catch (e) {
       if (!signal.aborted) manual(aiErrorText(e));

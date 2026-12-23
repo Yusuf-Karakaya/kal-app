@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { parseMealText } from './parse';
 
 let passed = 0;
-function test(name: string, fn: () => void) {
-  try {
-    fn();
-    passed++;
-  } catch (e) {
+const pending: Promise<void>[] = [];
+function test(name: string, fn: () => void | Promise<void>) {
+  const fail = (e: unknown) => {
     console.error(`✗ ${name}`);
     throw e;
-  }
+  };
+  try {
+    const r = fn();
+    if (r) pending.push(r.then(() => { passed++; }, fail));
+    else passed++;
+  } catch (e) { fail(e); }
 }
 
 function ids(text: string) {
@@ -733,8 +736,9 @@ test('antrenman günü kalori ve protein hedefi artar', () => {
 
 /* ---------- fotoğraftan tanıma, etiket, barkod, widget ---------- */
 import {
-  addScanItems, applyWidgetLog, energyMatches, offUrl, ownByBarcode, parseNutritionLabel, parseOffProduct, parseQuantity, parseQuickLink,
+  addScanItems, applyWidgetLog, energyMatches, offUrl, ownByBarcode, parseOffProduct, parseQuantity, parseQuickLink,
   parseFatsecret, fatsecretUrl, parseVision, parseVisionMessage, pickVisionModel, setScanGrams, setScanValue, validBarcode, visionRequest,
+  customFoodList, editCustomFood, removeCustomFood, labelResult, mergeLabel, OcrLine, parseLabelLines, readLabelPage, sameValues,
 } from './index';
 
 test('barkod denetimi', () => {
@@ -761,32 +765,62 @@ test('Open Food Facts ürünü', () => {
   assert.deepEqual(parseQuantity('1,5 L'), { amount: 1500, unit: 'ml' });
 });
 
-test('besin etiketi metni', () => {
-  const tr = parseNutritionLabel(`BESİN DEĞERLERİ    100 g    Porsiyon (30 g)
-Enerji (kJ/kcal) 2048 / 489   614 / 147
-Yağ (g) 23,8 7,1
-- Doymuş Yağ (g) 13,9 4,2
-Karbonhidrat (g) 59,8 17,9
-- Şekerler (g) 26,4 7,9
-Lif (g) 4,3 1,3
-Protein (g) 7,0 2,1
-Tuz (g) 0,80 0,24`)!;
-  assert.deepEqual(tr.items[0].per100, { kcal: 489, p: 7, c: 59.8, f: 23.8 });
-  assert.equal(tr.items[0].grams, 30);
-  assert.equal(tr.check, false);
-  // Kaçan ondalık virgülü ve ikiye bölünmüş enerji satırı
-  const bad = parseNutritionLabel('100 ml için\nEnerji 190 kJ\n45 kcal\nYağ 0 g\nKarbonhidrat 112 g\nProtein O,1 g')!;
-  assert.deepEqual([bad.items[0].unit, bad.items[0].per100.kcal, bad.items[0].per100.c, bad.items[0].per100.p], ['ml', 45, 11.2, 0.1]);
+/** "Yağ (g)|23,8|7,1" satırlarını okuyucunun verdiği biçime çevirir; sütunlar x = 0,1 / 0,55 / 0,8 */
+const labelLines = (text: string, cols = [100, 550, 800]): OcrLine[] => text.split('\n').flatMap((row, i) =>
+  row.split('|').map((t, j) => ({ t: t.trim(), x: cols[j], y: 100 + i * 40, dx: t.trim().length * 12, dy: 0, h: 24, words: words(t.trim()) }))).filter((l) => l.t);
+const words = (t: string) => { const out = []; for (const m of t.matchAll(/\S+/g)) out.push({ t: m[0], a: m.index / t.length, b: (m.index + m[0].length) / t.length }); return out; };
+const LABEL = `Besin Değerleri|100 g|30 g
+Enerji (kJ/kcal)|2048 / 489|614 / 147
+Yağ (g)|23,8|7,1
+- Doymuş Yağ (g)|13,9|4,2
+Karbonhidrat (g)|59,8|17,9
+- Şekerler (g)|26,4|7,9
+Lif (g)|4,3|1,3
+Protein (g)|7,0|2,1
+Tuz (g)|0,80|0,24`;
+const vals = (r: ReturnType<typeof parseLabelLines>) => r && [r.kcal, r.p, r.c, r.f];
+
+test('besin tablosu', () => {
+  const r = parseLabelLines(labelLines(LABEL))!;
+  assert.deepEqual([vals(r), r.check, r.unit], [[489, 7, 59.8, 23.8], false, 'g']);
   // Porsiyon sütunu önce
-  const swap = parseNutritionLabel('Porsiyon 25 g   100 g\nEnerji kcal 125 500\nYağ 7,5 30\nKarbonhidrat 12,5 50\nProtein 2,5 10')!;
-  assert.deepEqual(swap.items[0].per100, { kcal: 500, p: 10, c: 50, f: 30 });
-  // "(g)" bazen "(9)" ya da "(9g)" okunur
-  const nine = parseNutritionLabel('100 g\nEnerji (kJ/kcal) 2048 / 489\nYağ (9g) 23,8\nKarbonhidrat (9) 59,8\nProtein (9g) 7,0')!;
-  assert.deepEqual(nine.items[0].per100, { kcal: 489, p: 7, c: 59.8, f: 23.8 });
-  const en = parseNutritionLabel('Nutrition per 100 g\nEnergy 1500 kJ\nFat 10 g\nof which saturates 5 g\nCarbohydrate 50 g\nProtein 17 g')!;
-  assert.deepEqual([en.items[0].per100.kcal, en.items[0].per100.f], [359, 10]);
-  assert.equal(parseNutritionLabel('Afiyet olsun\nSoğuk içiniz'), null);
+  const swap = parseLabelLines(labelLines(LABEL.split('\n').map((l) => { const [a, b, c] = l.split('|'); return [a, c, b].join('|'); }).join('\n')))!;
+  assert.deepEqual([vals(swap), swap.check], [[489, 7, 59.8, 23.8], false]);
+  // Kaçan ondalık virgülü enerjiden anlaşılır, yanlış değer sessizce geçmez
+  const dot = parseLabelLines(labelLines(LABEL.replace('59,8', '598')))!;
+  assert.ok(dot.check || dot.c === 59.8);
+  // Tutmayan rakamlar uyarı verir
+  const off = parseLabelLines(labelLines('|100 g\nEnerji (kcal)|489\nYağ (g)|2,8\nKarbonhidrat (g)|19,8\nProtein (g)|7,0'));
+  assert.ok(!off || off.check);
+  assert.equal(parseLabelLines(labelLines('Afiyet olsun\nSoğuk içiniz\nNet 330 ml')), null);
+  assert.equal(parseLabelLines([]), null);
+});
+
+test('etiket okuma akışı ve karşılaştırma', async () => {
+  const ask: string[] = [];
+  const run = (first: string, zoomed: string) => async (q: any) => {
+    ask.push(q.strips ? 'şerit' : q.region ? 'yakın' : 'sayfa');
+    return { lines: q.strips ? [] : labelLines(q.region ? zoomed : first), width: 1000, height: 1400 };
+  };
+  const good = (await readLabelPage(run(LABEL, LABEL)))!;
+  assert.deepEqual([vals(good), good.check, ask.includes('yakın')], [[489, 7, 59.8, 23.8], false, false]);
+  // İlk bakışta okunamayan sayı yakından bakınca bulunur
+  const second = (await readLabelPage(run(LABEL.replace('23,8|7,1', '|').replace('7,0|2,1', '|'), LABEL)))!;
+  assert.deepEqual([vals(second), second.check], [[489, 7, 59.8, 23.8], false]);
+  assert.equal(await readLabelPage(run('Afiyet olsun', 'Afiyet olsun')), null);
+
+  const label = labelResult(good);
+  const off = parseOffProduct(OFF, '8690526063508').result!;
+  assert.deepEqual([mergeLabel(label, off).used, mergeLabel(label, off).result.items[0].name], ['same', 'Eti Burçak Milk Chocolate Biscuits']);
+  // Veritabanı yanlışsa paketteki tablo geçer; ad, barkod ve miktar kalır
+  const wrong = { ...off, items: [{ ...off.items[0], per100: { kcal: 420, p: 7, c: 70, f: 12 } }] };
+  const m = mergeLabel(label, wrong);
+  assert.deepEqual([m.used, m.result.items[0].barcode, m.result.items[0].grams === (good.portion ?? 114), m.result.items[0].per100.kcal], ['label', '8690526063508', true, 489]);
+  // Emin olunmayan okuma barkodun önüne geçmez
+  assert.equal(mergeLabel({ ...label, check: true }, wrong).used, 'other');
+  assert.equal(mergeLabel(null, wrong).used, 'other');
   assert.ok(energyMatches({ kcal: 489, p: 7, c: 59.8, f: 23.8 }) && !energyMatches({ kcal: 489, p: 7, c: 5.9, f: 2.3 }));
+  assert.ok(sameValues({ kcal: 489, p: 7, c: 59.8, f: 23.8 }, { kcal: 490, p: 7, c: 60, f: 24 }));
 });
 
 test('FatSecret satırı', () => {
@@ -806,11 +840,31 @@ test('Claude yanıtı denetlenir', () => {
   assert.deepEqual(ok.items.map((i) => [i.name, i.grams, i.kcal, i.p]), [['Mantı', 300, 540, 21]]);
   for (const stop of ['refusal', 'max_tokens', 'schema_enforcement_failed']) assert.equal(parseVisionMessage({ stop_reason: stop, content: [{ type: 'text', text: body }] }), null);
   assert.equal(parseVision(null).items.length, 0);
+  // Tablodan 100 g sütunu aktarılır, porsiyon burada hesaplanır; tutmayan rakamlar uyarı verir
+  const t = { name: 'Bisküvi', grams: 30, unit: 'g', read: true, per: 100, kj: 2048, kcal: 489, p: 7, c: 59.8, f: 23.8 };
+  const tr = parseVision({ items: [t] });
+  assert.deepEqual([tr.items[0].kcal, tr.items[0].per100.f, tr.read, tr.check], [147, 23.8, true, undefined]);
+  assert.equal(parseVision({ items: [{ ...t, c: 5.98 }] }).check, true);
+  assert.equal(parseVision({ items: [{ ...t, kj: 1048 }] }).check, true);
+  assert.equal(parseVision({ items: [{ ...t, read: false, per: 30, kj: 0, kcal: 120, p: 2, c: 14, f: 5 }] }).check, undefined);
   assert.equal(setScanValue(ok.items[0], 'kcal', 600).per100.kcal, 200);
   assert.equal(pickVisionModel(['claude-sonnet-x', 'claude-opus-y', 'claude-opus-x']), 'claude-opus-y');
   assert.equal(pickVisionModel([]), undefined);
   const req = visionRequest('m', 'AAA');
   assert.equal((req.messages[0].content[0] as any).source.data, 'AAA');
+});
+
+test('kaydedilen yemek düzeltilir ve silinir', () => {
+  let d: Data = { ...structuredClone(DEFAULT_DATA), customFoods: { börek: 300, bisküvi: { kcal: 999, p: 1, c: 2, f: 3, grams: 100, barcode: '8690526063508' } } };
+  assert.deepEqual(customFoodList(d).map(([n]) => n), ['bisküvi', 'börek']);
+  d = editCustomFood(d, 'bisküvi', { kcal: 489, p: 7, c: 59.8, f: 23.8, grams: 100 })!;
+  assert.deepEqual(ownByBarcode(d, '8690526063508')!.items[0].per100.kcal, 489);
+  d = editCustomFood(d, 'börek', { kcal: 280, p: 0, c: 0, f: 0, grams: 0 })!;
+  assert.equal(d.customFoods['börek'], 280);
+  assert.equal(editCustomFood(d, 'börek', { kcal: 280, p: 9, c: 0, f: 0, grams: 0 }), null);
+  assert.equal(editCustomFood(d, 'bisküvi', { kcal: 489, p: 70, c: 59.8, f: 23.8, grams: 100 }), null);
+  assert.equal(editCustomFood(d, 'yok', { kcal: 1, p: 0, c: 0, f: 0, grams: 1 }), null);
+  assert.deepEqual(Object.keys(removeCustomFood(d, 'börek').customFoods), ['bisküvi']);
 });
 
 test('fotoğraftan öğrenilen yemek sonra yazıyla ve barkodla tanınır', () => {
@@ -863,4 +917,4 @@ test('hızlı bağlantı ve widget aktarımı', () => {
   assert.equal(applyWidgetLog(structuredClone(DEFAULT_DATA), `${since}.${(now + 9e8).toString(36)}-250.${b(5)}~olmayan~50.x`, now).added, 0);
 });
 
-console.log(`✓ toplam ${passed} test geçti`);
+Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));
