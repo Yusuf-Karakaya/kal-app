@@ -1191,4 +1191,10 @@ test('FatSecret aracısı: bağlantı hatasının nedeni söylenir', async () =>
   await assert.rejects(fsStart({ ...link, code: 'abcşdefghijkl' }, fake(js({}))), /Türkçe harf/);
 });
 
+test('FatSecret aracısı: adres nasıl yazılırsa yazılsın düzeltilir', () => {
+  const want = 'https://kal-fatsecret.ornek.workers.dev';
+  for (const t of ['kal-fatsecret.ornek.workers.dev', want + '/', ' HTTPS://Kal-Fatsecret.ornek.workers.dev/?x=1 ', want + '/start']) assert.equal(fsUrl(t), want, t);
+  for (const t of ['', 'merhaba', 'https://dash.cloudflare.com/abc/workers']) assert.equal(fsUrl(t), '', t);
+});
+
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

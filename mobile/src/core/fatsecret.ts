@@ -17,8 +17,11 @@ export const fsKeyOf = (n: number) => new Date(n * 86400000).toISOString().slice
 
 /** Aracı adresini düzeltir; geçersizse boş döner */
 export function fsUrl(text: string): string {
-  let t = text.trim().replace(/\/+$/, '');
+  let t = text.replace(/\s+/g, '');
   if (t && !/^https?:\/\//i.test(t)) t = 'https://' + t;
+  // Yalnızca sunucu adresi gerekir; sondaki yol atılır, büyük harf düzeltilir
+  t = t.replace(/^(https?:\/\/[^/?#]*).*$/i, '$1').toLowerCase();
+  if (/\/\/dash\.cloudflare\.com$/.test(t)) return '';
   return /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i.test(t) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(t) ? t : '';
 }
 /** Aracıyı yalnızca bu uygulamanın kullanabilmesi için rastgele kod */

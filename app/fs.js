@@ -58,7 +58,7 @@ function fsCardHtml() {
       <li><b>3</b><span><a href="${FS_DEPLOY}" target="_blank" rel="noopener noreferrer">Aracıyı Cloudflare'e kur</a>. Sorulan alanlara FS_KEY (Consumer Key), FS_SECRET (Consumer Secret) ve APP_CODE (yukarıdaki kod) yaz.</span></li>
       <li><b>4</b><span>Cloudflare'in verdiği adresi buraya yapıştır:</span></li>
     </ol>
-    <form class="inline-form" id="fsUrlForm"><input type="url" id="fsUrl" inputmode="url" autocapitalize="none" autocomplete="off" placeholder="kal-fatsecret.….workers.dev" aria-label="Aracı adresi" value="${esc(f?.url || '')}" /><button type="submit" class="btn" ${fsBusy ? 'disabled' : ''}>${fsBusy ? '…' : 'Devam'}</button></form>
+    <form class="inline-form" id="fsUrlForm" novalidate><input type="text" id="fsUrl" inputmode="url" autocapitalize="none" autocomplete="off" placeholder="kal-fatsecret.….workers.dev" aria-label="Aracı adresi" value="${esc(f?.url || '')}" /><button type="submit" class="btn" ${fsBusy ? 'disabled' : ''}>${fsBusy ? '…' : 'Devam'}</button></form>
     <p class="hint">Anahtarlar yalnızca senin Cloudflare hesabında durur; bu uygulamaya ya da koda yazılmaz. Aracı hiçbir kaydı saklamaz.</p>`;
 }
 
@@ -85,8 +85,8 @@ function bindFs() {
     e.preventDefault();
     if (e.target.id === 'fsUrlForm') {
       const url = K.fsUrl($('#fsUrl').value);
-      if (!data.fs || data.fs.code.length < 12) { toast('Önce 2. adımdaki uygulama kodunu üret'); return; }
-      if (!url) { toast('Adresi Cloudflare\'de göründüğü gibi yapıştır (…workers.dev)'); return; }
+      if (!data.fs || data.fs.code.length < 12) { fsMsg = 'Önce 2. adımdaki uygulama kodunu üret.'; renderFs(); return; }
+      if (!url) { fsMsg = 'Adres eksik ya da hatalı. Cloudflare\'deki …workers.dev ile biten adresi yapıştır.'; renderFs(); return; }
       fsStep(async () => {
         const link = await K.fsStart({ ...data.fs, url });
         commit({ ...data, fs: link });
