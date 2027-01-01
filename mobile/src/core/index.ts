@@ -8,5 +8,6 @@ export * from './target';
 export * from './body';
 export * from './plan';
 export * from './fatsecret';
+export * from './quick';
 export * from './label';
 export * from './scan';

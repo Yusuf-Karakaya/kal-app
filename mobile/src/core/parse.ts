@@ -180,7 +180,16 @@ export function normalizeCooking(folded: string): string {
     .replace(/\b(?:kozde|kozlenmis|kozlenmic|kozde pismis) (?=[a-z])/g, 'kozlenmis ');
 }
 
-interface IndexedAlias { food: Food; tokens: string[]; len: number; order: number }
+/** Tamlama eki düşürülmüş yazım: "mercimek çorba", "kaşar peynir". Yoksa ikinci kelime ayrı yemek sayılır */
+const BARE_HEADS: Record<string, string> = Object.fromEntries(('yemegi:yemek corbasi:corba boregi:borek suyu:su salatasi:salata pilavi:pilav izgarasi:izgara kizartmasi:kizartma eti:et cayi:cay '
+  + 'baligi:balik peyniri:peynir tavasi:tava ekmegi:ekmek ezmesi:ezme kebabi:kebap tatlisi:tatli dolmasi:dolma mantari:mantar receli:recel fistigi:fistik sotesi:sote bugulamasi:bugulama '
+  + 'tursusu:tursu yagi:yag koftesi:kofte tostu:tost helvasi:helva cekirdegi:cekirdek haslamasi:haslama marmelati:marmelat puresi:pure sarmasi:sarma dondurmasi:dondurma kompostosu:komposto '
+  + 'fasulyesi:fasulye unu:un tozu:toz gogsu:gogus sutu:sut kavurmasi:kavurma cigeri:ciger pastasi:pasta lapasi:lapa kahvesi:kahve yumurtasi:yumurta sosu:sos yahnisi:yahni guveci:guvec '
+  + 'pidesi:pide serbeti:serbet hosafi:hosaf nektari:nektar yogurdu:yogurt mucveri:mucver kremasi:krema sisi:sis gozlemesi:gozleme makarnasi:makarna eristesi:eriste mantisi:manti '
+  + 'muhallebisi:muhallebi bulguru:bulgur kiymasi:kiyma keki:kek kurabiyesi:kurabiye pizzasi:pizza durumu:durum doneri:doner sandvici:sandvic omleti:omlet lokumu:lokum')
+  .split(' ').map((x) => x.split(':')));
+
+interface IndexedAlias { food: Food; tokens: string[]; len: number; order: number; tight?: boolean }
 const ALIAS_INDEX: IndexedAlias[] = FOODS.flatMap((food) =>
   food.aliases.map((a) => {
     // Kullanıcı metniyle aynı biçimde sadeleştir ("mcdonald's" → "mcdonald s")
@@ -189,6 +198,15 @@ const ALIAS_INDEX: IndexedAlias[] = FOODS.flatMap((food) =>
   }),
 );
 ALIAS_INDEX.forEach((e, i) => { e.order = i; });
+const FULL_NAMES = new Set(ALIAS_INDEX.map((e) => e.tokens.join(' ')));
+for (const e of [...ALIAS_INDEX]) {
+  const bare = e.tokens.length > 1 && BARE_HEADS[e.tokens[e.tokens.length - 1]];
+  if (!bare) continue;
+  const tokens = [...e.tokens.slice(0, -1), bare];
+  const name = tokens.join(' ');
+  // "kahve süt" iki ayrı içecektir, kahve kreması değil
+  if (!FULL_NAMES.has(name) && name !== 'kahve sut') ALIAS_INDEX.push({ ...e, tokens, len: tokens.join('').length, tight: true });
+}
 const KNOWN_WORDS = new Set(ALIAS_INDEX.flatMap((e) => e.tokens));
 
 // Hızlı arama için dizin: bir kelime ancak adın ilk iki harfiyle başlıyorsa eşleşebilir.
@@ -225,7 +243,9 @@ function matchFood(tokens: string[], extra: IndexedAlias[], fuzzy = false): Food
       let ok = true;
       for (let k = 1; k < entry.tokens.length; k++) {
         let found = -1;
-        for (let j = pos + 1; j <= Math.min(pos + 2, tokens.length - 1); j++) {
+        for (let j = pos + 1; j <= Math.min(pos + (entry.tight ? 1 : 2), tokens.length - 1); j++) {
+          // Yalın yazımda son kelime başka bir yemek olamaz ("domates salatalık" domates salatası değildir)
+          if (entry.tight && k === entry.tokens.length - 1 && tokens[j] !== entry.tokens[k] && KNOWN_WORDS.has(tokens[j])) continue;
           if (tokenMatches(tokens[j], entry.tokens[k], fuzzy, multi)) { found = j; break; }
         }
         if (found < 0) { ok = false; break; }

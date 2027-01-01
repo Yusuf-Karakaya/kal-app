@@ -286,15 +286,20 @@ export function addScanItems(data: Data, key: string, items: ScanItem[], meal: M
 }
 
 /* ---------- bağlantıyla açma ve ana ekran widget'ı ---------- */
-export type QuickAction = { type: 'photo' } | { type: 'text' } | { type: 'water'; ml: number };
+export type QuickAction = { type: 'photo' } | { type: 'text'; text?: string } | { type: 'meal'; meal: Meal } | { type: 'water'; ml: number };
 
-/** Sayfa adresindeki "#foto", "#yaz", "#su-250" ve widget'ın "w=" kayıtlarını okur */
+/** Sayfa adresindeki "#foto", "#yaz", "#yaz=2 yumurta", "#ogle", "#su-250" ve widget'ın "w=" kayıtlarını okur */
 export function parseQuickLink(hash: string): { action?: QuickAction; log?: string } {
   const out: { action?: QuickAction; log?: string } = {};
   for (const part of hash.replace(/^#/, '').split('&')) {
     const w = /^su-(\d{2,4})$/.exec(part);
     if (part === 'foto' || part === 'barkod') out.action = { type: 'photo' };
     else if (part === 'yaz') out.action = { type: 'text' };
+    else if (part.startsWith('yaz=')) {
+      let text = '';
+      try { text = decodeURIComponent(part.slice(4).replace(/\+/g, ' ')).trim().slice(0, 500); } catch { /* bozuk kodlama */ }
+      out.action = { type: 'text', ...(text ? { text } : {}) };
+    } else if ((MEAL_ORDER as string[]).includes(part)) out.action = { type: 'meal', meal: part as Meal };
     else if (w && Number(w[1]) <= 5000) out.action = { type: 'water', ml: Number(w[1]) };
     else if (/^w=[a-z0-9.~-]+$/.test(part)) out.log = part.slice(2);
   }

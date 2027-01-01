@@ -52,6 +52,11 @@ kalori, protein, karbonhidrat ve yağı hesaplar.
 - **Hızlı tekrar**: son yediklerin tek dokunuşla eklenir; dünkü öğünü "↻ Dün" ile tekrarlarsın.
 - **Düzenleme**: kayda dokunup porsiyonu ½×, 1,5×, 2× yaparsın ya da başka öğüne taşırsın.
 
+### Tek dokunuşla öğün
+Bugün sekmesinin üstündeki kart o saatin öğününü sorar. Yazmadan seçersin: **Plandakini yedim**, **Dünkünün aynısı**,
+**Her zamanki** (son 30 günde en az iki kez yenen) ya da ayrıntısız **Hafif / Orta / Ağır**. Porsiyon Az, Normal, Çok olarak ayarlanır,
+yanlış basılırsa **Geri al** vardır. Girilmemiş öğünler kartın altında görünür. **Yapıştır** düğmesi panodaki metni yemek kutusuna alır.
+
 ### Fotoğraf, barkod ve paket
 Listede olmayan bir şey yediğinde **Fotoğraf çek** ya da **Galeriden seç** dersin. Uygulama sırayla dener:
 
@@ -84,7 +89,8 @@ bir kez kurulur; anahtarlar kendi ücretsiz Cloudflare hesabında duran küçük
   "her 100 g - Kaloriler: 179kcal | Yağ: …" satırını yemek kutusuna yapıştırınca değerler okunur.
 
 ### Hızlı bağlantılar
-`https://yusuf-karakaya.github.io/kal-app/app/` adresinin sonuna eklenenler doğrudan ilgili yeri açar: `#foto` fotoğraf penceresi, `#yaz` yemek kutusu, `#su-250` 250 ml su ekler.
+`https://yusuf-karakaya.github.io/kal-app/app/` adresinin sonuna eklenenler doğrudan ilgili yeri açar: `#foto` fotoğraf penceresi, `#yaz` yemek kutusu, `#yaz=2%20yumurta` metni yazılmış kutu, `#kahvalti` `#ogle` `#aksam` o öğünün kartı, `#su-250` 250 ml su ekler.
+iPhone'da bağlantılar Safari'de açılır ve Safari'nin kayıtları ana ekrandaki Kal'dan ayrıdır; orada hiç kayıt yoksa sayfa bunu söyler.
 `widget/` klasöründeki iPhone widget'ı (Claude uygulaması için) yemek ve suyu kendi içinde kaydeder, bağlantısı açılınca
 kayıtları uygulamaya aktarır. Aynı kayıt iki kez yazılmaz.
 

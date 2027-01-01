@@ -1121,4 +1121,63 @@ test('FatSecret: bağlanma akışı ve hata metinleri', async () => {
   assert.deepEqual(Object.keys(days), [tdk()]);
 });
 
+/* ---------- tek dokunuşla öğün ---------- */
+import { applyQuickMeal, missingMeals, quickMeals, roughMeals, suggestMeal, undoQuickMeal, addFoodEntry as addFE, planEaten as plE, parseQuickLink as pql } from './index';
+
+test('tek dokunuş: plan, dünkü, her zamanki, yaklaşık ve geri alma', () => {
+  const k = tdk();
+  let d = structuredClone(DEFAULT_DATA);
+  const put = (off: number, name: string, cal: number) => { d = addFE(d, adk(k, off), { name, cal, meal: 'ogle' }); };
+  put(-1, '1 porsiyon mantı', 400); put(-1, '1 bardak ayran', 70);
+  put(-2, '1 kase çorba', 150); put(-4, '1 kase çorba', 150); put(-3, 'tek sefer', 999);
+  d.days[adk(k, -1)].food.push({ id: 'fs-1', fs: 90, name: 'FatSecret kaydı', cal: 90, meal: 'ogle', t: 1 });
+  const q = quickMeals(d, k, 'ogle');
+  assert.deepEqual(q.map((x) => x.id), ['plan-' + q[0].id.slice(5), 'dun', 'sik-0']);
+  assert.equal(q[1].cal, 470);
+  assert.equal(q[2].cal, 150);
+  const j = Number(q[0].id.slice(5));
+  const a = applyQuickMeal(d, k, 'ogle', q[0].id, 0.7);
+  assert.ok(plE(a.data, k, j) && Math.abs(a.cal - q[0].cal * 0.7) < 3);
+  const back = undoQuickMeal(a.data, k, a.ids);
+  assert.equal(back.days[k].food.length, 0);
+  assert.ok(!plE(back, k, j) && quickMeals(back, k, 'ogle')[0].id === q[0].id);
+  const b = applyQuickMeal(d, k, 'ogle', 'dun', 1);
+  assert.equal(b.ids.length, 2);
+  assert.ok(b.data.days[k].food.every((e) => e.fs == null));
+  for (const o of roughMeals('aksam')) {
+    const r = applyQuickMeal(d, k, 'aksam', o.id, 1.35), e = r.data.days[k].food[0];
+    assert.equal(r.cal, o.cal);
+    assert.ok(Math.abs(e.p! * 4 + e.c! * 4 + e.f! * 9 - e.cal) < 5);
+  }
+  assert.equal(applyQuickMeal(d, k, 'ogle', 'sik-9').ids.length, 0);
+});
+
+test('tek dokunuş: atlanan öğünler ve bağlantılar', () => {
+  const at = (h: number) => new Date(2027, 0, 5, h);
+  let d = structuredClone(DEFAULT_DATA);
+  const k = '2027-01-05';
+  assert.deepEqual(missingMeals(d, k, at(8)), []);
+  assert.deepEqual(missingMeals(d, k, at(14)), ['kahvalti', 'ogle']);
+  assert.equal(suggestMeal(d, k, at(14)), 'ogle');
+  d = addFE(d, k, { name: 'x', cal: 1, meal: 'ogle' });
+  assert.equal(suggestMeal(d, k, at(14)), 'kahvalti');
+  assert.equal(suggestMeal(d, k, at(20)), 'aksam');
+  assert.deepEqual(pql('#ogle').action, { type: 'meal', meal: 'ogle' });
+  assert.deepEqual(pql('#yaz=2%20yumurta%2C+1%20%C3%A7ay').action, { type: 'text', text: '2 yumurta, 1 çay' });
+  assert.deepEqual(pql('#yaz=%E0%A4%A').action, { type: 'text' });
+  assert.deepEqual(pql('#yaz').action, { type: 'text' });
+});
+
+test('eksiz yazılan tamlamalar tek yemektir', () => {
+  const one = (t: string) => { const r = parseMealText(t).items; return r.map((x) => x.food!.name).join(' | '); };
+  for (const [t, want] of [
+    ['2 dilim tam buğday ekmek', 'Tam buğday ekmeği'], ['1 kase mercimek çorba', 'Mercimek çorbası'], ['1 dilim kaşar peynir', 'Kaşar peyniri'],
+    ['1 porsiyon bulgur pilav', 'Bulgur pilavı'], ['1 porsiyon patates kızartma', 'Patates kızartması'], ['1 bardak portakal su', 'Portakal suyu'],
+  ]) assert.ok(one(t).startsWith(want) && !one(t).includes('|'), `${t} -> ${one(t)}`);
+  assert.equal(parseMealText('1 elma 1 bardak su').items.length, 2);
+  assert.equal(parseMealText('zeytin peynir domates salatalık ekmek').items.length, 5);
+  assert.equal(parseMealText('kahve süt').items.length, 2);
+  assert.match(one('ton balık salata'), /^Ton balıklı salata$/);
+});
+
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

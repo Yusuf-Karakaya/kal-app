@@ -182,6 +182,7 @@ function renderMacros(t) {
 }
 
 function renderInsights() {
+  renderQuick();
   const list = K.dailyInsights(data, viewKey);
   $('#insights').innerHTML = list.map((i) => `<div class="insight ${i.tone}">${esc(i.text)}</div>`).join('');
 }
@@ -615,7 +616,12 @@ function handleQuickLink() {
   if (!action) return;
   if (action.type === 'water') addWaterMl(action.ml, viewKey);
   if (action.type === 'photo') openScan();
-  if (action.type === 'text') $('#mealText').focus();
+  if (action.type === 'meal') openQuickMeal(action.meal);
+  if (action.type === 'text') {
+    $('#mealText').focus();
+    if (action.text) { $('#mealText').value = action.text; runParse(); }
+  }
+  if (action.type === 'meal' || action.type === 'text') safariNote(action.text);
 }
 
 function markDrankNow(key) {
@@ -1540,6 +1546,7 @@ function bindEvents() {
       if (viewKey > K.todayKey()) viewKey = K.todayKey();
       render();
       checkReminders();
+      if (!mealPinned && !$('#mealText').value) { mealSel = K.guessMeal(); renderMealSeg(); }
       fsSync();
     }
   });
@@ -1669,6 +1676,7 @@ async function init() {
   bindPlan();
   bindActivitiesSettings();
   bindScan();
+  bindQuick();
   bindGoalPlan();
   bindFs();
   bindMyFoods();

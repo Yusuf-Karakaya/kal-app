@@ -15,7 +15,7 @@ css = (root / 'style.css').read_text(encoding='utf-8')
 js = (root / 'app.js').read_text(encoding='utf-8')
 core = (root / 'core.js').read_text(encoding='utf-8')
 scan = (root / 'scan.js').read_text(encoding='utf-8')
-parts = {n: (root / n).read_text(encoding='utf-8') for n in ('goal.js', 'fs.js')}
+parts = {n: (root / n).read_text(encoding='utf-8') for n in ('quick.js', 'goal.js', 'fs.js')}
 
 # <head> içindekileri ayıkla: başlık ve font bağlantıları kalır, manifest/ikon gider
 title = re.search(r'<title>.*?</title>', html).group(0)

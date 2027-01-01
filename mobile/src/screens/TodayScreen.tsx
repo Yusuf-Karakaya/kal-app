@@ -9,6 +9,7 @@ import {
 import ScanSheet, { ScanStart } from './ScanSheet';
 import { Btn, Card, Chip, Input, MacroBars, Ring, Segmented, styles as ui, useTheme } from '../ui';
 import { FsAttribution } from './FatSecretCard';
+import QuickCard from './QuickCard';
 
 interface Props {
   data: Data;
@@ -118,6 +119,8 @@ export default function TodayScreen({ data, dayKey, commit, onSync, syncing }: P
       </View>
 
       <MacroBars values={t} goals={g} />
+
+      <QuickCard data={data} dayKey={dayKey} commit={commit} />
 
       {insights.map((i, k) => (
         <View key={k} style={[s.insight, { backgroundColor: c.card, borderLeftColor: i.tone === 'good' ? c.leaf : i.tone === 'warn' ? c.warn : c.water }]}>

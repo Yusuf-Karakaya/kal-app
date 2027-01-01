@@ -59,6 +59,8 @@
 
       <div class="card macros" id="macros"></div>
 
+      <div class="card" id="quickCard"></div>
+
       <div class="insights" id="insights"></div>
 
       <div class="card">
@@ -67,6 +69,7 @@
           <span class="streak" id="logStreak"></span>
         </div>
         <textarea id="mealText" rows="2" placeholder="örn. 2 yumurta, 1 dilim peynir, yarım ekmek ve 2 bardak çay"></textarea>
+        <button type="button" class="btn ghost small" id="pasteMeal" hidden>Yapıştır</button>
         <div class="seg" id="mealSeg" role="group" aria-label="Öğün"></div>
         <div id="parsePreview" class="preview" hidden></div>
         <button class="btn full" id="addParsed" disabled>Ekle</button>
@@ -460,6 +463,7 @@
 
   <script src="core.js"></script>
   <script src="scan.js"></script>
+  <script src="quick.js"></script>
   <script src="goal.js"></script>
   <script src="fs.js"></script>
   <script src="app.js"></script>
