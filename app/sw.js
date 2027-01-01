@@ -1,5 +1,5 @@
 // Service worker: çevrimdışı önbellek + bildirim tıklama
-const CACHE = 'kal-v22';
+const CACHE = 'kal-v23';
 // Fotoğraf tanıma dosyaları büyük ve değişmez: ilk kullanımda inip sürümler arasında kalır
 const VENDOR = 'kal-vendor-2';
 const ASSETS = ['./', './index.html', './style.css', './core.js', './scan.js', './quick.js', './goal.js', './fs.js', './app.js', './manifest.json', './icon.svg'];

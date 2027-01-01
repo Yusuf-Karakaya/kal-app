@@ -1180,4 +1180,15 @@ test('eksiz yazılan tamlamalar tek yemektir', () => {
   assert.match(one('ton balık salata'), /^Ton balıklı salata$/);
 });
 
+test('FatSecret aracısı: bağlantı hatasının nedeni söylenir', async () => {
+  const link = { url: 'https://kal-fatsecret.ornek.workers.dev', code: 'abcdefghijklmnop' };
+  const fake = (get: () => Response) => (async (_u: string, i?: { method?: string }) => { if (i?.method === 'POST') throw new TypeError('Load failed'); return get(); }) as unknown as typeof fetch;
+  const js = (o: unknown) => () => new Response(JSON.stringify(o));
+  await assert.rejects(fsStart(link, fake(() => { throw new TypeError('x'); })), /kal-fatsecret\.ornek\.workers\.dev adresine ulaşılamadı/);
+  await assert.rejects(fsStart(link, fake(() => new Response('<h1>', { status: 404 }))), /aracı yok \(yanıt: 404\)/);
+  await assert.rejects(fsStart(link, fake(js({ app: 'kal-fatsecret', ready: false, missing: ['FS_KEY', 'APP_CODE'] }))), /eksik ayar var: FS_KEY, APP_CODE/);
+  await assert.rejects(fsStart(link, fake(js({ app: 'kal-fatsecret', ready: true, missing: [] }))), /Aracı çalışıyor ama istek/);
+  await assert.rejects(fsStart({ ...link, code: 'abcşdefghijkl' }, fake(js({}))), /Türkçe harf/);
+});
+
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

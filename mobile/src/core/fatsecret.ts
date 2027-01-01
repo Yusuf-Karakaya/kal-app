@@ -40,16 +40,36 @@ const ERR: Record<string, string> = {
 };
 export class FsError extends Error { constructor(public code: string, msg: string) { super(msg); } }
 
-async function call(link: Pick<FsLink, 'url' | 'code'>, path: string, body: unknown, doFetch: typeof fetch): Promise<any> {
-  let res: Response;
-  let j: any;
+const hostOf = (url: string) => url.replace(/^https?:\/\//, '');
+/** İstek başarısız olunca nedeni bulur: adres yanlış mı, ayar mı eksik, yoksa yalnızca istek mi engelleniyor */
+async function whyFailed(url: string, doFetch: typeof fetch): Promise<FsError> {
+  const host = hostOf(url);
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 25000);
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  let res: Response;
+  try { res = await doFetch(url + '/', { signal: ctl.signal }); } catch {
+    return new FsError('net', `${host} adresine ulaşılamadı. Adresi tarayıcıda açıp karşılaştır; aynıysa reklam engelleyici ya da VPN'i kapatıp yeniden dene.`);
+  } finally { clearTimeout(timer); }
+  let j: any;
+  try { j = await res.json(); } catch { /* aracı değil */ }
+  if (j?.app !== 'kal-fatsecret') return new FsError('url', `${host} adresinde aracı yok (yanıt: ${res.status}). Cloudflare'de kal-fatsecret projesinin adresini kopyala.`);
+  if (!j.ready) return new FsError('setup', `Aracıda eksik ayar var: ${(Array.isArray(j.missing) ? j.missing : []).join(', ')}. Cloudflare'de bunları "Secret" türünde ekle.`);
+  return new FsError('net', 'Aracı çalışıyor ama istek tamamlanmadı. Reklam engelleyici ya da VPN açıksa kapatıp yeniden dene.');
+}
+
+async function call(link: Pick<FsLink, 'url' | 'code'>, path: string, body: unknown, doFetch: typeof fetch): Promise<any> {
+  if (!/^[\x21-\x7e]+$/.test(link.code)) throw new FsError('code', 'Uygulama kodunda Türkçe harf ya da boşluk var. Kodu kopyalayıp yapıştır.');
+  let res: Response | undefined;
+  let j: any;
+  let late = false;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => { late = true; ctl.abort(); }, 25000);
   try {
     res = await doFetch(link.url + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-kal-code': link.code }, body: JSON.stringify(body), signal: ctl.signal });
     j = await res.json();
   } catch {
-    throw new FsError('net', 'Aracı sunucuya ulaşılamadı. Adresi ve internet bağlantını kontrol et.');
+    if (late) throw new FsError('late', 'Aracı çalışıyor ama FatSecret 25 saniyede yanıt vermedi. Biraz sonra yeniden dene.');
+    throw await whyFailed(link.url, doFetch);
   } finally { clearTimeout(timer); }
   if (!res.ok || !j || j.error) throw new FsError(String(j?.error ?? 'fatsecret'), ERR[j?.error] ?? `FatSecret'ten yanıt alınamadı${j?.detail ? ` (${String(j.detail).slice(0, 80)})` : ''}. Biraz sonra yeniden dene.`);
   return j;
