@@ -17,6 +17,23 @@ export interface FoodEntry {
   f?: number;
   grams?: number;
   foodId?: string;
+  /** FatSecret'ten geldiyse oradaki kalori; cal bundan farklıysa kayıt burada değiştirilmiştir */
+  fs?: number;
+}
+
+/** FatSecret bağlantısı (bkz. fatsecret.ts). Yalnızca bu cihazda durur, yedeğe girmez */
+export interface FsLink {
+  url: string;
+  code: string;
+  token?: string;
+  /** Onay beklenirken */
+  authUrl?: string;
+  state?: string;
+  /** Gün -> son okunma zamanı */
+  synced?: Record<string, number>;
+  last?: number;
+  /** Burada silinen kayıtlar geri gelmesin */
+  skip?: string[];
 }
 
 export interface WaterEntry {
@@ -41,6 +58,17 @@ export interface Profile {
   /** Günlük kalori farkı: -500 / -250 / 0 / +300 */
   goal: number;
   targetWeight?: number;
+}
+
+/** Tarihli hedef planı (bkz. target.ts) */
+export interface WeightPlan {
+  start: string;
+  end: string;
+  from: number;
+  /** Plan süresinde güvenli tempoyla ulaşılacak kilo */
+  to: number;
+  /** Kullanıcının asıl istediği kilo (tempo sınırlandıysa to'dan düşük olabilir) */
+  wish: number;
 }
 
 export interface Goals {
@@ -80,7 +108,7 @@ export interface Measure {
 export interface Activity {
   id: string;
   name: string;
-  type: 'basketball' | 'gym' | 'football' | 'running' | 'swimming' | 'cycling' | 'other';
+  type: 'basketball' | 'gym' | 'football' | 'running' | 'swimming' | 'cycling' | 'walking' | 'other';
   /** Haftanın günü (Pazartesi = 0); güne özel eklenen aktivitede kullanılmaz */
   day: number;
   minutes: number;
@@ -112,6 +140,8 @@ export interface Data {
   activityLog?: Record<string, Record<string, boolean>>;
   /** Antrenman günlerinde kalori ve protein hedefini artır (varsayılan açık) */
   trainingBoost?: boolean;
+  /** Tarihli hedef planı: başlangıç/bitiş tarihi ve kilosu */
+  target?: WeightPlan;
   /** Yalnızca o güne eklenen aktiviteler (tarih -> liste), ör. "bugün salona gittim" */
   extraActivities?: Record<string, Activity[]>;
   /** Tarih -> salon aktivitesi -> yapılan program (A, B ya da serbest) */
@@ -120,6 +150,7 @@ export interface Data {
   widgetSeen?: string[];
   /** Fotoğraf tanıma için kullanıcının kendi Claude API anahtarı; yalnızca bu cihazda durur, yedeğe girmez */
   aiKey?: string;
+  fs?: FsLink;
   /** Haftalık diyet planı: ofis günleri, plandan yenen öğünler, takviyeler, alışveriş işaretleri (bkz. plan.ts) */
   plan?: {
     office: boolean[];
@@ -384,6 +415,7 @@ export function moveEntry(data: Data, key: string, id: string, meal: Meal): Data
 }
 
 export function removeEntry(data: Data, key: string, type: 'food' | 'water', id: string): Data {
+  if (data.fs && id.startsWith('fs-')) data = { ...data, fs: { ...data.fs, skip: [...(data.fs.skip ?? []), id] } };
   return withDay(data, key, (d) =>
     type === 'food' ? { ...d, food: d.food.filter((e) => e.id !== id) } : { ...d, water: d.water.filter((e) => e.id !== id) },
   );

@@ -71,9 +71,17 @@ paketteki değerler yazılır. Kaydettiğin yemekleri Ayarlar'daki **Kaydettiği
 "Bir dahaki sefere tanı" açıksa ürün adıyla ve barkoduyla kişisel listene eklenir. Mobilde barkod canlı kamerayla okunur.
 API anahtarı yedeğe girmez; mobilde telefonun güvenli deposunda durur.
 
-**FatSecret:** Resmî API'si gizli anahtarı sunucuda tutmayı şart koşuyor ve Türkiye verisini yalnızca ücretli Premier planda
-veriyor, bu yüzden uygulama doğrudan bağlanmaz. Onun yerine tanınmayan yemekte **FatSecret'te ara** bağlantısı çıkar; oradaki
-"her 100 g - Kaloriler: 179kcal | Yağ: …" satırını yemek kutusuna yapıştırınca değerler okunur.
+### FatSecret bağlantısı
+FatSecret uygulamasına yazdığın yemekler kalori ve makrolarıyla günlüğe aktarılır. Ayarlar → **FatSecret** bölümündeki adımlarla
+bir kez kurulur; anahtarlar kendi ücretsiz Cloudflare hesabında duran küçük aracıda kalır (bkz. [`worker/`](worker/README.md)).
+
+- Bağlanınca son 14 gün, sonra uygulama açıldıkça bugün ve dün okunur. **FatSecret'ten al** ile hemen de alınır.
+- FatSecret'te düzeltilen ya da silinen kayıt burada da düzelir. Burada değiştirdiğin porsiyon ve öğün korunur, sildiğin geri gelmez.
+- Aynı yemeği iki uygulamaya da yazma; iki kez sayılır.
+- Bağlantı bilgileri yedeğe girmez. FatSecret kuralı gereği aktarılan günler her gün yeniden okunur.
+- Ücretsiz planda FatSecret'in arama veritabanı yalnızca ABD ürünlerini içerir, bu yüzden arama eklenmedi; kendi günlüğün ise
+  Türkçe kayıtlarla birlikte gelir. Bağlamadan da tanınmayan yemekte **FatSecret'te ara** bağlantısı çıkar; oradaki
+  "her 100 g - Kaloriler: 179kcal | Yağ: …" satırını yemek kutusuna yapıştırınca değerler okunur.
 
 ### Hızlı bağlantılar
 `https://yusuf-karakaya.github.io/kal-app/app/` adresinin sonuna eklenenler doğrudan ilgili yeri açar: `#foto` fotoğraf penceresi, `#yaz` yemek kutusu, `#su-250` 250 ml su ekler.
@@ -96,6 +104,10 @@ kayıtları uygulamaya aktarır. Aynı kayıt iki kez yazılmaz.
   kalorisi varsa kaloriye de eklenir.
 
 ### İlerleme
+- **Hedef planı**: şu anki kilon, hedef kilon ve süre -> günlük kalori, protein ve haftalık beklenen kilo. En fazla haftada vücut
+  ağırlığının %1'i ve günde 1000 kcal açık; istenen daha hızlıysa plan güvenli sınırda kurulur ve gerçekçi tarih yazılır.
+  Protein kilo başına 2 g. Diyet planındaki porsiyonlar, alışveriş listesi ve pazar hazırlığı o günün hedefine göre ayarlanır.
+  İki haftadan sonra plan çizgisinden sapınca gerçek harcamana göre yeni hedef önerir; bitince koruma kalorisine geçirir.
 - **Kilo trendi**: günlük tartılar üstel hareketli ortalamayla yumuşatılır (su/tuz dalgalanması gizlenir),
   haftalık değişim hızı ve hedef kiloya tahmini varış tarihi gösterilir.
 - **Gerçek harcama (uyarlanır hedef)**: MacroFactor'daki yöntem. Son 3 haftanın kayıtları ve kilo trendinden

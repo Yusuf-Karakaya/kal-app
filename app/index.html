@@ -70,6 +70,7 @@
         <div class="seg" id="mealSeg" role="group" aria-label="Öğün"></div>
         <div id="parsePreview" class="preview" hidden></div>
         <button class="btn full" id="addParsed" disabled>Ekle</button>
+        <div class="fs-today" id="fsToday" hidden></div>
         <div class="btn-row scan-row">
           <label class="btn ghost file-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg> Fotoğraf çek<input type="file" class="vh" accept="image/*" capture="environment" data-scan-file /></label>
           <label class="btn ghost file-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m5 17 4.5-5 3.5 3.5 2.5-2.5 3.5 4"/><circle cx="15.5" cy="9" r="1.2"/></svg> Galeriden seç<input type="file" class="vh" accept="image/*" data-scan-file /></label>
@@ -203,6 +204,8 @@
 
     <!-- İLERLEME -->
     <section class="view" id="view-progress">
+      <div class="card" id="goalPlan"></div>
+
       <div class="card">
         <div class="card-head">
           <h2>Kilo</h2>
@@ -255,8 +258,10 @@
               <option value="-250">Yavaş kilo ver (−0,25 kg/hafta)</option>
               <option value="0">Kiloyu koru</option>
               <option value="300">Kilo al (+0,3 kg/hafta)</option>
+              <option value="plan" id="pGoalPlan" hidden disabled>Hedef planı (tarihli)</option>
             </select>
           </label>
+          <p class="hint full">Belli bir sürede belli bir kiloya inmek için İlerleme sekmesindeki <b>Hedef planı</b>nı kullan.</p>
           <label>Hedef kilo (kg) <input type="number" id="pTarget" min="30" max="300" step="0.1" /></label>
           <label>Kettlebell (kg) <input type="number" id="pKb" min="2" max="64" step="2" /></label>
           <label>&nbsp;<span class="hint">Antrenman ekranında gösterilir</span></label>
@@ -338,6 +343,8 @@
         </form>
         <p class="hint">Fotoğraf yalnızca Claude açıkken Claude'a gönderilir. Barkod okununca sadece barkod numarası Open Food Facts'e sorulur. Kayıtların hiçbir yere gönderilmez.</p>
       </div>
+
+      <div class="card" id="fsCard"></div>
 
       <div class="card" id="foodsCard" hidden>
         <h2>Kaydettiğin yemekler</h2>
@@ -453,6 +460,8 @@
 
   <script src="core.js"></script>
   <script src="scan.js"></script>
+  <script src="goal.js"></script>
+  <script src="fs.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

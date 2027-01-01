@@ -965,4 +965,160 @@ test('besin tablosu tutarlı: kimlikler tek, değerler akla yatkın', () => {
   }
 });
 
+/* ---------- tarihli hedef planı ---------- */
+import { addWalks, endPlan, planDayTotal, planStatus, planTdee, plannedWeight, previewPlan, startPlan, updatePlanGoals, PlanPreview, prepSummary as prepS, estimateTdee as estT, planWeekSummary as pws, goalsOn as gOn } from './index';
+
+const heavy = () => { const d = structuredClone(DEFAULT_DATA); d.profile = { sex: 'm', age: 35, height: 180, weight: 100, activity: 1.5, goal: 0 }; return d; };
+
+test('hedef planı: rahat, hızlı ve sınırlanan tempo', () => {
+  const d = heavy();
+  const ok = previewPlan(d, 5, 91) as PlanPreview;
+  assert.equal(ok.level, 'ok');
+  assert.equal(ok.deficit, Math.round(5 * 7700 / 91));
+  const fast = previewPlan(d, 7, 61) as PlanPreview;
+  assert.equal(fast.level, 'fast');
+  assert.equal(fast.expected, 7);
+  const cap = previewPlan(d, 15, 61) as PlanPreview;
+  assert.equal(cap.level, 'capped');
+  assert.equal(cap.deficit, 1000);
+  assert.ok(cap.expected < 8 && cap.fullDate > cap.end);
+  assert.ok(cap.goals.cal >= 1500);
+  assert.match(previewPlan(d, 45, 366) as string, /sağlıklı aralığın altında/);
+  d.profile.age = 16;
+  assert.match(previewPlan(d, 3, 61) as string, /18 yaş/);
+  // Küçük yapılı biri: dinlenme günü bazalın %90'ının altına inmez
+  const s = structuredClone(DEFAULT_DATA);
+  const v = previewPlan(s, 6, 61) as PlanPreview;
+  assert.ok(v.goals.cal >= 1200 && v.level === 'capped', JSON.stringify(v));
+});
+
+test('hedef planı: haftalık ortalama açık tutar, diyet planı hedefe uyar', () => {
+  const d = startPlan(heavy(), 7, 61);
+  const mon = adk(wst(tdk()), 7);
+  const week = Array.from({ length: 7 }, (_, i) => adk(mon, i));
+  const avg = week.reduce((s, k) => s + gOn(d, k).cal, 0) / 7;
+  const v = planStatus(d)!;
+  assert.ok(Math.abs(planTdee(d).tdee - avg - v.deficit) < 20, `ort ${avg}`);
+  for (const k of week) assert.ok(Math.abs(planDayTotal(d, k).k - gOn(d, k).cal) < 60, `${k} ${planDayTotal(d, k).k} / ${gOn(d, k).cal}`);
+  assert.ok(Math.abs(pws(d, mon).weeklyLoss - 7 * 7 / 61) < 0.08);
+  assert.equal(prepS(d).boxes.length, 14);
+  // Plan yokken porsiyonlar değişmez
+  assert.equal(planDayTotal(heavy(), mon).k, planDayTotal({ ...heavy(), goals: d.goals }, mon).k);
+});
+
+test('hedef planı: ilerleme, güncelleme önerisi ve bitiş', () => {
+  const start = '2026-03-02';
+  let d = startPlan(heavy(), 7, 61, start);
+  assert.equal(d.profile.targetWeight, 93);
+  assert.equal(planStatus(d, start)!.state, 'noweigh');
+  // Yavaş gidiyor: 30 günde plan ~3,4 kg, gerçek 1,5 kg
+  for (let i = 0; i <= 30; i++) d = setWeight(d, adk(start, i), 100 - i * 0.05);
+  const s = planStatus(d, adk(start, 30))!;
+  assert.equal(s.state, 'behind');
+  assert.ok(s.diff! > 1.5 && s.diff! < 2.3, String(s.diff));
+  assert.ok(s.suggest && s.suggest.cal < d.goals.cal);
+  const u = updatePlanGoals(d, adk(start, 30));
+  assert.equal(u.goals.cal, s.suggest!.cal);
+  assert.ok(u.goals.cal >= 1500);
+  assert.equal(planStatus(u, adk(start, 30))!.suggest, null);
+  // İlk iki haftanın hızlı düşüşü (su) öneri doğurmaz
+  let e = startPlan(heavy(), 7, 61, start);
+  for (let i = 0; i <= 8; i++) e = setWeight(e, adk(start, i), 100 - Math.min(2.5, i * 0.5));
+  assert.equal(planStatus(e, adk(start, 8))!.state, 'settling');
+  assert.equal(planStatus(e, adk(start, 8))!.suggest, null);
+  assert.equal(planStatus(d, adk(start, 61))!.state, 'finished');
+  assert.equal(plannedWeight(d.target!, adk(start, 61)), 93);
+  const k = endPlan(d, true, adk(start, 61));
+  assert.equal(k.target, undefined);
+  assert.equal(k.profile.goal, 0);
+  assert.ok(k.goals.cal > d.goals.cal + 500);
+});
+
+test('hızlı kilo verirken harcama düşük tahmin edilmez', () => {
+  let d = heavy();
+  const today = '2026-02-01';
+  for (let i = 1; i <= 24; i++) {
+    const k = adk(today, -i);
+    d = setWeight(d, k, 90 + (i * 0.9) / 7);
+    d.days[k] = { food: [{ id: 'x' + i, name: 'gün', cal: 1900, meal: 'ogle', t: 0 }], water: [] };
+  }
+  const t = estT(d, today)!.tdee;
+  assert.ok(Math.abs(t - 2890) < 60, String(t));
+});
+
+test('yürüyüş: bacağı yoran güne konmaz, hedefi artırmaz, programı değiştirmez', () => {
+  const d = heavy();
+  const w = addWalks(d);
+  const days = w.activities!.filter((a) => a.type === 'walking').map((a) => a.day);
+  assert.equal(days.length, 4);
+  assert.ok(!days.includes(1));
+  const mon = adk(wst(tdk()), 7);
+  for (let i = 0; i < 7; i++) {
+    assert.equal(gOn(w, adk(mon, i)).cal, gOn(d, adk(mon, i)).cal);
+    assert.equal(pdk(w, adk(mon, i)), pdk(d, adk(mon, i)));
+  }
+  assert.equal(addWalks(w), w);
+});
+
+/* ---------- FatSecret eşitleme ---------- */
+import { applyFsDays, fsDayInt, fsDueDays, fsFetch, fsFinish, fsKeyOf, fsNewCode, fsStart, fsUrl, keepSecrets, withoutSecrets, removeEntry as rmE, scaleEntry as scE, moveEntry as mvE, totals as totE } from './index';
+
+test('FatSecret: ekle, güncelle, sil, yerel değişikliği koru', () => {
+  const k = '2026-12-20';
+  let d: any = { ...structuredClone(DEFAULT_DATA), fs: { url: 'https://a.workers.dev', code: 'x', token: 't', skip: [] } };
+  d = rmE(d, k, 'food', 'yok');
+  const A = { id: '1', name: 'Mantı', desc: '200 g Mantı', meal: 'Lunch', kcal: 358, p: 16.14, c: 51.9, f: 9.5 };
+  const B = { id: '2', name: 'Mercimek Çorbası', desc: '1 kase', meal: 'Other', kcal: 140 };
+  let r = applyFsDays(d, { [k]: [A, B] }, 1000);
+  assert.equal(r.added, 2);
+  assert.deepEqual(r.data.days[k].food.map((e) => [e.name, e.cal, e.meal, e.grams]), [['200 g Mantı', 358, 'ogle', 200], ['Mercimek Çorbası (1 kase)', 140, 'ara', undefined]]);
+  r = applyFsDays(r.data, { [k]: [{ ...A, kcal: 300 }, B] }, 2000);
+  assert.equal(r.added, 0);
+  assert.equal(totE(r.data, k).cal, 440);
+  let e = mvE(scE(r.data, k, 'fs-1', 0.5), k, 'fs-2', 'aksam');
+  e = applyFsDays(e, { [k]: [A, B] }).data;
+  assert.equal(e.days[k].food[0].cal, 150, 'burada değiştirilen porsiyon korunur');
+  assert.equal(e.days[k].food[1].meal, 'aksam');
+  e = rmE(e, k, 'food', 'fs-2');
+  assert.equal(applyFsDays(e, { [k]: [A, B] }).data.days[k].food.length, 1, 'burada silinen geri gelmez');
+  assert.equal(applyFsDays(e, { [k]: [] }).data.days[k].food.length, 0, 'FatSecret\'te silinen çıkar');
+  // Bozuk değerler
+  const bad = applyFsDays(d, { [k]: [{ id: '9', kcal: NaN, p: -4 } as any], hatali: [A] }).data;
+  assert.equal(bad.days[k].food[0].cal, 0);
+  assert.equal(bad.days.hatali, undefined);
+});
+
+test('FatSecret: adres, gün, yenilenecek günler ve gizli alanlar', () => {
+  assert.equal(fsUrl(' kal-fatsecret.ali.workers.dev/ '), 'https://kal-fatsecret.ali.workers.dev');
+  assert.equal(fsUrl('http://kotu.com'), '');
+  assert.equal(fsKeyOf(fsDayInt('2027-03-28')), '2027-03-28');
+  assert.match(fsNewCode(), /^[a-z2-9]{20}$/);
+  const now = Date.now();
+  let d: any = { ...structuredClone(DEFAULT_DATA), aiKey: 'gizli', fs: { url: 'u', code: 'c', token: 't', synced: {} } };
+  assert.equal(fsDueDays(d, now).length, 14);
+  const old = adk(tdk(), -40);
+  d = applyFsDays(d, Object.fromEntries([...fsDueDays(d, now), old].map((k) => [k, [{ id: k, kcal: 5 }]])), now).data;
+  assert.equal(fsDueDays(d, now + 3600000).length, 2);
+  assert.ok(fsDueDays(d, now + 21 * 3600000).includes(old), '24 saat dolmadan yenilenir');
+  const s = withoutSecrets(d) as any;
+  assert.ok(!('fs' in s) && !('aiKey' in s));
+  const kept = keepSecrets({ ...s, aiKey: 'baska' }, d);
+  assert.equal(kept.aiKey, 'gizli');
+  assert.equal(kept.fs!.token, 't');
+});
+
+test('FatSecret: bağlanma akışı ve hata metinleri', async () => {
+  const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  const link = { url: 'https://a.workers.dev', code: 'kod' };
+  const w = await fsStart(link, reply(200, { url: 'https://authentication.fatsecret.com/oauth/authorize?oauth_token=a', state: 's' }));
+  assert.equal(w.state, 's');
+  await assert.rejects(fsStart(link, reply(200, { url: 'https://kotu.com', state: 's' })));
+  const f = await fsFinish(w, '123', reply(200, { token: 'T' }));
+  assert.deepEqual([f.token, f.state, f.authUrl], ['T', undefined, undefined]);
+  await assert.rejects(fsStart(link, reply(403, { error: 'code' })), /APP_CODE/);
+  const d: any = { ...structuredClone(DEFAULT_DATA), fs: f };
+  const days = await fsFetch(d, reply(200, { days: { [fsDayInt(tdk())]: [{ id: '1', kcal: 10 }] } }));
+  assert.deepEqual(Object.keys(days), [tdk()]);
+});
+
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

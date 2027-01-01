@@ -3,7 +3,8 @@
 // kullanıcı verisinde (cihazda, kilit açıksa şifreli) saklanır.
 import { Data, Meal, addDays, addFoodEntry, calcGoals, keyToDate, removeEntry, todayKey, totals, uid } from './model';
 import { fold } from './parse';
-import { activitiesOn, activitySkipped, programFor } from './workout';
+import { activitiesOn, activitySkipped, goalsOn, programFor } from './workout';
+import { minCalOf, planActive, planTdee } from './target';
 
 /** Plan malzemesi: 100 g başına (kcal, protein, karb, yağ, lif). Çiğ/kuru ağırlık belirtilmişse tartım o hâliyle. */
 export interface PlanFood { n: string; k: number; p: number; c: number; f: number; l: number; unit?: string; unitG?: number }
@@ -241,7 +242,7 @@ export const weekStart = (key: string) => addDays(key, -weekdayOf(key));
 export function planDayKind(data: Data, key: string): PlanDayKind {
   const basket = activitiesOn(data, key).some((a) => a.type === 'basketball' && !activitySkipped(data, key, a.id));
   if (basket) return 'basket';
-  if (activitiesOn(data, key).some((a) => a.type !== 'basketball' && !activitySkipped(data, key, a.id))) return 'kb';
+  if (activitiesOn(data, key).some((a) => a.type !== 'basketball' && a.type !== 'walking' && !activitySkipped(data, key, a.id))) return 'kb';
   const p = programFor(key, data);
   return p.rest || p.light ? 'rest' : 'kb';
 }
@@ -287,6 +288,42 @@ function baseDayMeals(data: Data, key: string): PlanMeal[] {
   const ex = EXTRAS[planDayKind(data, key)].map((m) => ({ ...m, extra: true, meal: 'ara' as Meal }));
   return [{ ...kah, meal: 'kahvalti' }, lunch, { ...ara, meal: 'ara' }, ...ex, dinner];
 }
+
+/* ---------- hedef planına göre porsiyon ---------- */
+/** Kısılabilen kalemler: önce karbonhidrat, yetmezse kuruyemiş; protein, sebze ve basket öncesi öğün değişmez */
+const FIT_TIERS = [new Set(['tPatates', 'patates', 'bulgur', 'pirinc', 'makarna', 'ekmek', 'ofisPilav', 'yulaf']), new Set(['ceviz', 'badem', 'zeytin', 'fistikEzme'])];
+const FIT_STEP: Record<string, number> = { ekmek: 15, zeytin: 4, tPatates: 10, patates: 10, ofisPilav: 10 };
+const sumK = (meals: PlanMeal[]) => meals.reduce((a, m) => addM(a, macroOf(m.items)), Z());
+/** Günün porsiyonlarını kalori ve protein hedefine yaklaştırır (kalemler en fazla yarıya iner ya da %40 artar) */
+function fitMeals(meals: PlanMeal[], cal: number, prot: number): PlanMeal[] {
+  let out = meals;
+  // Protein belirgin eksikse ara öğüne 1 ölçek whey
+  if (prot - sumK(out).p >= 15) {
+    const j = out.findIndex((m) => m.t === 'Ara' && !m.items.some(([id]) => id === 'whey'));
+    if (j >= 0) out = out.map((m, i) => (i === j ? { ...m, name: `${m.name} + whey`, items: [...m.items, ['whey', 30] as PlanItem] } : m));
+  }
+  for (const tier of FIT_TIERS) {
+    const diff = sumK(out).k - cal;
+    if (Math.abs(diff) <= 30 || (diff < 0 && tier !== FIT_TIERS[0])) break;
+    const can = (m: PlanMeal, id: string) => !m.out && tier.has(id);
+    const k = out.reduce((a, m) => a + m.items.reduce((s, [id, g]) => s + (can(m, id) ? (PLAN_FOODS[id].k * g) / 100 : 0), 0), 0);
+    if (!k) continue;
+    const f = Math.min(1.4, Math.max(0.5, 1 - diff / k));
+    out = out.map((m) => ({ ...m, items: m.items.map(([id, g]) => {
+      if (!can(m, id)) return [id, g] as PlanItem;
+      const st = FIT_STEP[id] ?? 5;
+      return [id, Math.max(st, Math.round((g * f) / st) * st)] as PlanItem;
+    }) }));
+  }
+  return out;
+}
+/** Hedef planı sürüyorsa günün öğünleri o günün hedefine göre, değilse olduğu gibi */
+function fitDay(data: Data, key: string, meals: PlanMeal[], cut = 0): PlanMeal[] {
+  if (!planActive(data, key)) return meals;
+  const g = goalsOn(data, key);
+  return fitMeals(meals, Math.max(minCalOf(data.profile), g.cal - cut), g.p);
+}
+
 /* ---------- haftalık denge: balık sayısı ve kalori ---------- */
 /** Haftada önerilen balık öğünü (Türkiye Beslenme Rehberi: haftada 2–3 kez) */
 export const FISH_MIN = 2;
@@ -390,6 +427,10 @@ export function weekPlan(data: Data, key: string, tk = todayKey()): WeekPlan {
     fish += d.fish;
   });
 
+  // Hedef planı: porsiyonlar günün kalori hedefine göre
+  const unfit = days.map((d) => d.meals);
+  for (const d of days) d.meals = fitDay(data, d.key, d.meals);
+
   // Kalori dengesi: geçen günlerde (günlük tutulmuşsa) plan farkı
   let surplus = 0;
   for (const d of days) {
@@ -402,6 +443,10 @@ export function weekPlan(data: Data, key: string, tk = todayKey()): WeekPlan {
   if (surplus > 150 && rest.length) {
     perDayCut = Math.min(300, Math.round(surplus / rest.length / 10) * 10);
     for (const d of rest) {
+      if (planActive(data, d.key)) {
+        d.meals = fitDay(data, d.key, unfit[days.indexOf(d)], Math.min(200, perDayCut));
+        continue;
+      }
       const js = [d.meals.length - 1, 1].filter((j) => d.meals[j].box && editable(d, j));
       const carbK = js.reduce((a, j) => a + d.meals[j].items.filter(([id]) => CARB_ITEMS.has(id)).reduce((s, [id, g]) => s + PLAN_FOODS[id].k * g / 100, 0), 0);
       if (!carbK) continue;
@@ -577,12 +622,16 @@ export const clearShop = (data: Data, key: string): Data => {
 };
 
 /** Pazar hazırlığı özeti: pişirilecek miktarlar, kutular, gece yulafı ve yumurta sayısı */
-export function prepSummary(data: Data) {
+export function prepSummary(data: Data, tk = todayKey()) {
   const plan = boxPlan(data);
   const cook: Record<string, number> = {};
   const boxes: { day: string; t: string; name: string; store: string; freezer: boolean }[] = [];
+  const sun = addDays(weekStart(tk), 6); // bu haftanın hazırlık günü
   for (const d of PREP_ORDER) {
-    for (const m of plan[d] ?? []) {
+    const key = d === 6 ? sun : addDays(sun, d + 1);
+    const fitted = fitDay(data, key, baseDayMeals(data, key));
+    for (const m0 of plan[d] ?? []) {
+      const m = { ...m0, items: fitted.find((x) => x.t === m0.t && x.box === m0.box)?.items ?? m0.items };
       boxes.push({ day: WEEKDAYS[d], t: m.t.split(' ')[0].toLocaleLowerCase('tr-TR'), name: m.name, store: m.store ?? '', freezer: (m.store ?? '').startsWith('Dondurucu') });
       for (const [id, g] of m.items) cook[id] = (cook[id] ?? 0) + g;
     }
@@ -612,7 +661,7 @@ export function planWeekSummary(data: Data, key: string) {
     return { key: d.key, name: WEEKDAYS[i], kind: planDayKind(data, d.key), office: lunch === 'office', lunch, fish: d.fish, ...t };
   });
   const avg = days.reduce((s, d) => s + d.k, 0) / 7;
-  const tdee = calcGoals(data.profile).tdee;
+  const tdee = days.some((d) => planActive(data, d.key)) ? planTdee(data).tdee : calcGoals(data.profile).tdee;
   const deficit = tdee - avg;
   return { days, avg, tdee, deficit, weeklyLoss: (deficit * 7) / 7700, fish: wp.fish, fishCap: wp.fishCap, surplus: wp.surplus, perDayCut: wp.perDayCut, messages: wp.messages };
 }

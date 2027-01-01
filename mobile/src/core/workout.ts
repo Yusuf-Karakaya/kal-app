@@ -264,6 +264,7 @@ export const ACTIVITY_TYPES: Record<Activity['type'], ActivityType> = {
   running: { label: 'Koşu', icon: '🏃', met: 8.3, legLoad: true, upperSkill: false, muscles: { calves: 2, quads: 1, hamstrings: 1 } },
   cycling: { label: 'Bisiklet', icon: '🚴', met: 6.8, legLoad: true, upperSkill: false, muscles: { quads: 2, glutes: 1, calves: 1 } },
   swimming: { label: 'Yüzme', icon: '🏊', met: 6, legLoad: false, upperSkill: false, muscles: { upperback: 2, shoulders: 2, chest: 1, triceps: 1 } },
+  walking: { label: 'Yürüyüş', icon: '🚶', met: 4.3, legLoad: false, upperSkill: false, muscles: {} },
   other: { label: 'Diğer', icon: '⭐', met: 5, legLoad: false, upperSkill: false, muscles: {} },
 };
 
@@ -561,6 +562,7 @@ export function trainingBoost(data: Data, key: string): { kcal: number; p: numbe
     if (kb > 0) { burn += kb; reasons.push(`kettlebell ~${kb} kcal`); }
   }
   for (const a of activitiesOn(data, key)) {
+    if (a.type === 'walking') continue; // hafif; yaktığı geri yenmez, açığa yazılır
     if (activitySkipped(data, key, a.id) || (past && !activityDone(data, key, a.id))) continue;
     const k = Math.round(perMin(ACTIVITY_TYPES[a.type].met) * a.minutes);
     burn += k;

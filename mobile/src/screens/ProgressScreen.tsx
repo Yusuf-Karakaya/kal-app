@@ -3,9 +3,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import {
   Data, addDays, goalsOn, bmrTdee, estimateTdee, etaToTarget, fmt, fmt1, keyToDate, logStreak, macroGoals, setWeight,
-  todayKey, totals, waterStreak, weeklyRate, weightTrend,
+  todayKey, totals, waterStreak, weeklyRate, weightTrend, planActive, plannedWeight,
 } from '../data';
 import { Btn, Card, Input, styles as ui, useTheme } from '../ui';
+import GoalPlanCard from './GoalPlanCard';
 
 const DAYS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 
@@ -60,6 +61,7 @@ export default function ProgressScreen({ data, commit }: { data: Data; commit: (
 
   return (
     <View style={{ gap: 14 }}>
+      <GoalPlanCard data={data} commit={commit} />
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Text style={[ui.cardTitle, { color: c.text }]}>Kilo</Text>
@@ -91,7 +93,9 @@ export default function ProgressScreen({ data, commit }: { data: Data; commit: (
             <Text style={{ color: c.muted, fontSize: 13 }}>
               Son {est.days} günlük kayıtların ve kilo trendinden hesaplandı. Formülle bulunan değer {fmt(formula)} kcal idi.
             </Text>
-            {Math.abs(est.suggestedCal - data.goals.cal) >= 50 ? (
+            {data.target ? (
+              <Text style={{ color: c.muted, fontSize: 13 }}>Hedef planın bu değeri kullanıyor; gerekirse güncellemeyi yukarıdaki kartta önerir.</Text>
+            ) : Math.abs(est.suggestedCal - data.goals.cal) >= 50 ? (
               <Btn
                 label={`Kalori hedefini ${fmt(est.suggestedCal)} kcal yap`}
                 onPress={() => commit(
@@ -143,7 +147,8 @@ function WeightChart({ data }: { data: Data }) {
     );
   }
   const W = 320, H = 150, L = 34, R = 8, T = 10, B = 22;
-  const vals = trend.flatMap((p) => (p.raw != null ? [p.raw, p.trend] : [p.trend]));
+  const plan = trend.flatMap((p, i) => (planActive(data, p.key) ? [{ i, v: plannedWeight(data.target!, p.key) }] : []));
+  const vals = trend.flatMap((p) => (p.raw != null ? [p.raw, p.trend] : [p.trend])).concat(plan.map((q) => q.v));
   let min = Math.min(...vals), max = Math.max(...vals);
   if (max - min < 2) { const mid = (max + min) / 2; min = mid - 1; max = mid + 1; }
   min = Math.floor(min * 2) / 2; max = Math.ceil(max * 2) / 2;
@@ -169,6 +174,7 @@ function WeightChart({ data }: { data: Data }) {
       ) : null}
       <SvgText x={L} y={H - 6} fill={c.muted} fontSize={9}>{short(trend[0].key)}</SvgText>
       <SvgText x={W - R} y={H - 6} fill={c.muted} fontSize={9} textAnchor="end">{short(last.key)}</SvgText>
+      {plan.length > 1 && <Path d={plan.map((q, n) => `${n ? 'L' : 'M'}${x(q.i).toFixed(1)},${y(q.v).toFixed(1)}`).join('')} stroke={c.water} strokeWidth={1.4} strokeDasharray="2 3" fill="none" />}
       <Path d={d} stroke={c.leaf} strokeWidth={2.4} fill="none" strokeLinejoin="round" strokeLinecap="round" />
       {trend.map((p, i) => (p.raw != null ? <Circle key={p.key} cx={x(i)} cy={y(p.raw)} r={2.6} fill={c.muted} opacity={0.55} /> : null))}
       <Circle cx={x(trend.length - 1)} cy={y(last.trend)} r={4} fill={c.leaf} stroke={c.card} strokeWidth={2} />

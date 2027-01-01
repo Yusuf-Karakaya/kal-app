@@ -1,25 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  Data, FOOD_BY_ID, MEALS, MEAL_ORDER, Meal, ParseResult, addDays, addDrink, addFoodEntry, addParsedItems, addWater,
+  Data, fsConnected, FOOD_BY_ID, MEALS, MEAL_ORDER, Meal, ParseResult, addDays, addDrink, addFoodEntry, addParsedItems, addWater,
   copyMeal, dailyInsights, fmt, fmt1, guessMeal, hhmm, learnFood, logStreak, mealTotals, moveEntry, parseMealText,
   recentFoods, removeEntry, scaleEntry, sumItems, totals, waterGoalOn, waterStreak,
   goalsOn, fatsecretUrl, parseFatsecret,
 } from '../data';
 import ScanSheet, { ScanStart } from './ScanSheet';
 import { Btn, Card, Chip, Input, MacroBars, Ring, Segmented, styles as ui, useTheme } from '../ui';
+import { FsAttribution } from './FatSecretCard';
 
 interface Props {
   data: Data;
   dayKey: string;
   commit: (next: Data, msg?: string) => void;
+  onSync: () => void;
+  syncing: boolean;
 }
 
 const MEAL_OPTIONS = MEAL_ORDER.map((m) => ({ value: m, label: MEALS[m] }));
 const DRINKS = ['cay', 'filtre-kahve', 'turk-kahvesi', 'ayran', 'sut', 'portakal-suyu', 'kola', 'zero-kola'];
 const EMPTY: ParseResult = { items: [], unknown: [], unknownItems: [] };
 
-export default function TodayScreen({ data, dayKey, commit }: Props) {
+export default function TodayScreen({ data, dayKey, commit, onSync, syncing }: Props) {
   const c = useTheme();
   const t = totals(data, dayKey);
   const g = goalsOn(data, dayKey);
@@ -139,6 +142,12 @@ export default function TodayScreen({ data, dayKey, commit }: Props) {
           <Btn kind="ghost" label="Fotoğraf" onPress={() => setScan('camera')} style={{ flex: 1 }} />
           <Btn kind="ghost" label="Galeri" onPress={() => setScan('library')} style={{ flex: 1 }} />
         </View>
+        {fsConnected(data) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <Btn kind="ghost" label={syncing ? 'FatSecret okunuyor…' : "FatSecret'ten al"} onPress={onSync} />
+            <FsAttribution />
+          </View>
+        )}
         <Segmented options={MEAL_OPTIONS} value={meal} onChange={(m) => { setMeal(m); setMealPinned(true); }} />
 
         {(parsed.items.length > 0 || parsed.unknownItems.length > 0) && (

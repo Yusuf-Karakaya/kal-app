@@ -9,7 +9,7 @@ import {
 } from '../data';
 import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
 
-const ACT_DEFAULT_MIN: Record<Activity['type'], number> = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, other: 60 };
+const ACT_DEFAULT_MIN: Record<Activity['type'], number> = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, walking: 40, other: 60 };
 const GYM_OPTS: { value: 'A' | 'B' | 'free'; label: string }[] = [{ value: 'A', label: 'Salon A' }, { value: 'B', label: 'Salon B' }, { value: 'free', label: 'Serbest' }];
 
 export interface RestTimer { end: number; total: number; label: string }

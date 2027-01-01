@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   DAILY_SUPPS, DIET_RULES, Data, FISH_MIN, addShopCustom, copyShopCustomFromLastWeek, customShop, removeShopCustom, toggleShopCustom, LUNCH_LABEL, LUNCH_SHORT, LunchMode, OFFICE_RULES, OUT_MENUS, OUT_RULES, lunchModeOf, outPickOf, setLunchMode, setOutPick, PLAN_DAY_LABEL, PLAN_FOODS, PREP_STEPS, PlanDayKind, STORAGE_RULES, SUPPLEMENTS,
-  WEEKDAYS, addDays, amountText, clearShop, fmt, fmt1, keyToDate, macroOf, planDayKind, planDayMeals, planDayTotal, planEaten,
+  WEEKDAYS, addDays, amountText, clearShop, fmt, fmt1, keyToDate, macroOf, planActive, goalsOn, planDayKind, planDayMeals, planDayTotal, planEaten,
   planEatenTotal, planOf, planWeekSummary, prepSummary, shoppingList, suppTaken, todayKey, toggleOffice, togglePlanMeal,
   toggleShopItem, toggleSupp, weekStart, weekdayOf,
 } from '../data';
@@ -136,6 +136,7 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
         </Text>
         <View style={[s.bar, { backgroundColor: c.sunk }]}><View style={{ width: `${Math.min(100, (eaten.k / tot.k) * 100)}%`, height: '100%', backgroundColor: c.leaf, borderRadius: 4 }} /></View>
         <Text style={{ color: c.muted }}>{fmt(tot.p)} g protein · {fmt(tot.c)} g karb · {fmt(tot.f)} g yağ · {fmt(tot.l)} g lif</Text>
+        {planActive(data, k) && <Text style={{ color: c.muted, fontSize: 12 }}>Hedef planı: bu günün hedefi {fmt(goalsOn(data, k).cal)} kcal; porsiyonlar buna göre ayarlandı.</Text>}
         <Text style={{ color: c.muted, fontSize: 12 }}>{future ? 'Gelecek gün: o gün geldiğinde işaretleyebilirsin.' : 'Yediğin öğünü işaretle; Bugün sekmesine kendiliğinden eklenir.'}</Text>
       </Card>
       <Balance data={data} k={k} />

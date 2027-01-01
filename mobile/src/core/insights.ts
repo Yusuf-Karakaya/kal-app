@@ -69,7 +69,9 @@ export interface TdeeEstimate {
  */
 export function estimateTdee(data: Data, today = todayKey(), windowDays = 21): TdeeEstimate | null {
   const end = addDays(today, -1);
-  const start = addDays(end, -(windowDays - 1));
+  let start = addDays(end, -(windowDays - 1));
+  // Hedef planının ilk haftasındaki su kaybı yağ kaybı sanılmasın
+  if (data.target && data.target.start <= end) start = [start, addDays(data.target.start, 7)].sort()[1];
   const wKeys = Object.keys(data.weights).filter((k) => k >= addDays(start, -7) && k <= end).sort();
   if (wKeys.length < 2 || daysBetween(wKeys[0], wKeys[wKeys.length - 1]) < 10) return null;
 
@@ -86,7 +88,15 @@ export function estimateTdee(data: Data, today = todayKey(), windowDays = 21): T
   const from = start < trend[0].key ? trend[0].key : start;
   const span = daysBetween(from, end);
   if (span < 7) return null;
-  const delta = at(end) - at(from);
+  // Üstel ortalama hızlı kilo verirken geriden gelir; yeterli tartı varsa değişim ham tartılara çizilen doğrudan alınır
+  const pts = wKeys.filter((k) => k >= from).map((k) => [daysBetween(from, k), data.weights[k]]);
+  let delta = at(end) - at(from);
+  if (pts.length >= 5 && pts[pts.length - 1][0] - pts[0][0] >= 10) {
+    const mx = pts.reduce((s, q) => s + q[0], 0) / pts.length;
+    const my = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+    const slope = pts.reduce((s, q) => s + (q[0] - mx) * (q[1] - my), 0) / pts.reduce((s, q) => s + (q[0] - mx) ** 2, 0);
+    delta = slope * span;
+  }
   const avgIntake = intakes.reduce((s, x) => s + x, 0) / intakes.length;
   const tdee = Math.round(avgIntake - (delta * 7700) / span);
   const minCal = data.profile.sex === 'm' ? 1500 : 1200;
@@ -248,7 +258,9 @@ export function dailyInsights(data: Data, key: string, now = new Date()): Insigh
   // Kilo
   const trend = weightTrend(data.weights);
   const rate = weeklyRate(trend);
-  if (rate != null && data.profile.goal < 0 && rate < -1.0) {
+  // Hedef planı haftada %1'e kadar izin verir; ilk iki haftanın su kaybı uyarı sayılmaz
+  const fastLimit = !data.target ? 1 : daysBetween(data.target.start, todayKey()) < 14 ? Infinity : Math.max(1, data.profile.weight * 0.012);
+  if (rate != null && data.profile.goal < 0 && rate < -fastLimit) {
     out.push({ tone: 'warn', text: `Haftada ${fmt1(-rate)} kg veriyorsun; bu hızlı. Kas kaybını önlemek için hedefi biraz yükseltebilirsin.` });
   }
   return out.slice(0, 3);

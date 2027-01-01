@@ -15,6 +15,7 @@ css = (root / 'style.css').read_text(encoding='utf-8')
 js = (root / 'app.js').read_text(encoding='utf-8')
 core = (root / 'core.js').read_text(encoding='utf-8')
 scan = (root / 'scan.js').read_text(encoding='utf-8')
+parts = {n: (root / n).read_text(encoding='utf-8') for n in ('goal.js', 'fs.js')}
 
 # <head> içindekileri ayıkla: başlık ve font bağlantıları kalır, manifest/ikon gider
 title = re.search(r'<title>.*?</title>', html).group(0)
@@ -22,6 +23,8 @@ fonts = '\n'.join(re.findall(r'<link rel="(?:preconnect|stylesheet)" href="https
 body = re.search(r'<body>(.*)</body>', html, re.S).group(1)
 body = body.replace('<script src="core.js"></script>', '<script>\n' + core + '\n</script>')
 body = body.replace('<script src="scan.js"></script>', '<script>\n' + scan + '\n</script>')
+for name, src in parts.items():
+    body = body.replace(f'<script src="{name}"></script>', '<script>\n' + src + '\n</script>')
 body = body.replace('<script src="app.js"></script>', '<script>\n' + js + '\n</script>')
 
 single = f"""{title}

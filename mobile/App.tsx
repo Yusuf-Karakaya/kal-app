@@ -5,7 +5,7 @@ import {
   ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Data, addWater, dateKey, dayLabel, keyToDate, loadData, saveData, todayKey } from './src/data';
+import { Data, FsError, addWater, applyFsDays, dateKey, dayLabel, fsConnected, fsFetch, keyToDate, loadData, saveData, todayKey } from './src/data';
 import { hasPermission, requestPermission, reschedule, sendTest, setupNotifications } from './src/notifications';
 import BodyScreen from './src/screens/BodyScreen';
 import PlanScreen from './src/screens/PlanScreen';
@@ -50,6 +50,36 @@ export default function App() {
     }
   }, []);
 
+  // FatSecret günlüğü: açılışta ve uygulamaya dönünce, en çok 10 dakikada bir
+  const syncing = useRef(false);
+  const syncTried = useRef(0);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const sync = useCallback(async (manual?: boolean) => {
+    const cur = dataRef.current;
+    if (!cur || !cur.fs || !fsConnected(cur) || syncing.current) return;
+    if (!manual && Date.now() - Math.max(syncTried.current, cur.fs.last ?? 0) < 600000) return;
+    syncing.current = true;
+    syncTried.current = Date.now();
+    setSyncBusy(true);
+    setSyncError('');
+    try {
+      const days = await fsFetch(manual ? { ...cur, fs: { ...cur.fs, synced: {} } } : cur);
+      const now = dataRef.current;
+      if (now?.fs?.token === cur.fs.token) {
+        const r = applyFsDays(now!, days);
+        commit(r.data, r.added ? `FatSecret'ten ${r.added} kayıt alındı` : manual ? 'FatSecret ile güncel' : undefined);
+      }
+    } catch (e) {
+      const now = dataRef.current;
+      setSyncError((e as Error).message);
+      if (e instanceof FsError && e.code === 'token' && now?.fs) { const { token: _t, ...fs } = now.fs; commit({ ...now, fs }, 'FatSecret bağlantısını yenile'); }
+    } finally {
+      syncing.current = false;
+      setSyncBusy(false);
+    }
+  }, [commit]);
+
   const addWaterToday = useCallback((ml: number) => {
     if (!dataRef.current) return;
     commit(addWater(dataRef.current, todayKey(), ml), `💧 ${ml} ml eklendi`);
@@ -77,6 +107,7 @@ export default function App() {
       const d = await loadData();
       dataRef.current = d;
       setData(d);
+      sync();
       if (Platform.OS === 'web') return; // web'de yerel bildirim yok
       const granted = await setupNotifications().catch(() => false);
       setPermission(granted);
@@ -88,6 +119,7 @@ export default function App() {
     // Uygulamaya dönülünce gün değişmiş olabilir; planları tazele
     const sub = AppState.addEventListener('change', async (st) => {
       if (st !== 'active') return;
+      sync();
       setDayKey((k) => (k > todayKey() ? todayKey() : k));
       if (Platform.OS === 'web') return;
       setPermission(await hasPermission());
@@ -97,7 +129,7 @@ export default function App() {
       sub.remove();
       responseSub?.remove();
     };
-  }, [handleResponse]);
+  }, [handleResponse, sync]);
 
   const askPermission = async () => {
     const ok = await requestPermission();
@@ -150,7 +182,7 @@ export default function App() {
           )}
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-              {tab === 'today' && <TodayScreen data={data} dayKey={dayKey} commit={commit} />}
+              {tab === 'today' && <TodayScreen data={data} dayKey={dayKey} commit={commit} onSync={() => sync(true)} syncing={syncBusy} />}
               {tab === 'workout' && <WorkoutScreen data={data} commit={commit} startTimer={setRestTimer} />}
               {tab === 'plan' && <PlanScreen data={data} commit={commit} />}
               {tab === 'body' && <BodyScreen data={data} commit={commit} />}
@@ -160,6 +192,9 @@ export default function App() {
                   data={data}
                   permission={permission}
                   onSave={commit}
+                  onSync={() => sync(true)}
+                  syncing={syncBusy}
+                  syncError={syncError}
                   onRequestPermission={askPermission}
                   onTest={async () => {
                     if (!permission) await askPermission();

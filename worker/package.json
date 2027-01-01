@@ -1,0 +1,21 @@
+{
+  "name": "kal-fatsecret",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kal uygulamasını kendi FatSecret günlüğüne bağlayan küçük aracı sunucu",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "cloudflare": {
+    "bindings": {
+      "FS_KEY": { "description": "FatSecret OAuth 1.0 Consumer Key (platform.fatsecret.com → API Keys)" },
+      "FS_SECRET": { "description": "FatSecret OAuth 1.0 Consumer Secret (OAuth 2.0 Client Secret değil)" },
+      "APP_CODE": { "description": "Kal → Ayarlar → FatSecret bölümünde gösterilen uygulama kodu" }
+    }
+  }
+}

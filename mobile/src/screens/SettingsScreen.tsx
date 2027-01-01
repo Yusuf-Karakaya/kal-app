@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, Switch, Text, View } from 'react-native';
-import { ACTIVITY_TYPES, Activity, Data, Profile, Reminders, calcGoals, customFoodList, editCustomFood, fmt, isTime, migrate, removeCustomFood, setWeight, todayKey } from '../data';
+import { ACTIVITY_TYPES, Activity, Data, Profile, Reminders, calcGoals, customFoodList, editCustomFood, fmt, isTime, migrate, removeCustomFood, setWeight, todayKey, updatePlanGoals, withoutSecrets, keepSecrets, bmrTdee } from '../data';
 import { aiErrorText, loadAiKey, removeAiKey, saveAiKey } from '../claude';
+import FatSecretCard from './FatSecretCard';
 import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
 
 interface Props {
@@ -10,6 +11,9 @@ interface Props {
   onSave: (next: Data, msg?: string) => void;
   onRequestPermission: () => void;
   onTest: () => void;
+  onSync: () => void;
+  syncing: boolean;
+  syncError: string;
 }
 
 const ACTIVITY = [
@@ -126,12 +130,13 @@ const toNums = (d: Data): Record<NumKey, string> => ({
   cal: String(d.goals.cal), water: String(d.goals.water), p: String(d.goals.p), c: String(d.goals.c), f: String(d.goals.f),
 });
 
-export default function SettingsScreen({ data, permission, onSave, onRequestPermission, onTest }: Props) {
+export default function SettingsScreen({ data, permission, onSave, onRequestPermission, onTest, onSync, syncing, syncError }: Props) {
   const c = useTheme();
   const [p, setP] = useState<Profile>(data.profile);
   const [num, setNum] = useState(toNums(data));
   const [r, setR] = useState<Reminders>(data.reminders);
   const [hint, setHint] = useState('');
+  const [inPlan, setInPlan] = useState(!!data.target);
   const [boost, setBoost] = useState(data.trainingBoost !== false);
   const [importText, setImportText] = useState('');
   const [acts, setActs] = useState<Activity[]>(data.activities ?? []);
@@ -139,6 +144,7 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
 
   useEffect(() => {
     setP(data.profile);
+    setInPlan(!!data.target);
     setR(data.reminders);
     setNum(toNums(data));
     setActs(data.activities ?? []);
@@ -156,7 +162,8 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
   const macroKcal = n('p') * 4 + n('c') * 4 + n('f') * 9;
 
   const calc = () => {
-    const res = calcGoals(profile());
+    const prof = profile();
+    const res = inPlan ? { ...updatePlanGoals({ ...data, profile: prof, trainingBoost: boost }).goals, ...bmrTdee(prof) } : calcGoals(prof);
     setNum((x) => ({ ...x, cal: String(res.cal), water: String(res.water), p: String(res.p), c: String(res.c), f: String(res.f) }));
     setHint(`Bazal metabolizma ${fmt(res.bmr)} kcal, günlük harcama ${fmt(res.tdee)} kcal. Kaydetmeyi unutma.`);
   };
@@ -170,6 +177,11 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
     const prof = profile();
     const kb = n('kb');
     let next: Data = { ...data, profile: prof, trainingBoost: boost, kbWeight: kb >= 2 && kb <= 64 ? kb : data.kbWeight, goals: { cal, water, p: n('p'), c: n('c'), f: n('f') } };
+    if (data.target) {
+      if (!inPlan) delete next.target;
+      // Profil ya da antrenman artışı değişti, kalori elle değiştirilmediyse plan hedefi yeniden hesaplanır
+      else if (cal === data.goals.cal && (boost !== (data.trainingBoost !== false) || (['sex', 'age', 'height', 'activity'] as const).some((k) => prof[k] !== data.profile[k]))) next = updatePlanGoals(next);
+    }
     if (prof.weight !== data.profile.weight) next = setWeight(next, todayKey(), prof.weight);
     onSave(next, 'Hedefler kaydedildi');
     setHint('');
@@ -218,7 +230,10 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
         <Text style={[ui.label, { color: c.muted }]}>Aktivite</Text>
         <Segmented options={ACTIVITY} value={p.activity} onChange={(v) => setP({ ...p, activity: v })} />
         <Text style={[ui.label, { color: c.muted }]}>Amaç</Text>
-        <Segmented options={GOALS} value={p.goal} onChange={(v) => setP({ ...p, goal: v })} />
+        <Segmented options={GOALS} value={inPlan ? NaN : p.goal} onChange={(v) => { setInPlan(false); setP({ ...p, goal: v }); }} />
+        <Text style={{ color: c.muted, fontSize: 12 }}>
+          {inPlan ? 'Tarihli hedef planın etkin; buradan bir amaç seçip kaydedersen plan biter.' : 'Belli bir sürede belli bir kiloya inmek için İlerleme sekmesindeki Hedef planını kullan.'}
+        </Text>
         <View style={ui.row}>{field('Hedef kilo (kg)', 'target')}{field('Kettlebell (kg)', 'kb')}</View>
         <Btn kind="ghost" label="Hedefleri hesapla" onPress={calc} />
         <View style={ui.row}>{field('Kalori (kcal)', 'cal')}{field('Su (ml)', 'water')}</View>
@@ -290,13 +305,15 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
 
       <AiCard />
 
+      <FatSecretCard data={data} onSave={onSave} onSync={onSync} syncing={syncing} syncError={syncError} />
+
       <FoodsCard data={data} onSave={onSave} />
 
       <Card title="Yedek">
         <Text style={{ color: c.muted, fontSize: 13 }}>
           Yedek, web sürümüyle aynı biçimdedir. Web sürümünde “Yedek al” ile aldığın metni buraya yapıştırarak verilerini taşıyabilirsin.
         </Text>
-        <Btn kind="ghost" label="Yedeği paylaş" onPress={() => Share.share({ message: JSON.stringify({ ...data, aiKey: undefined }) })} />
+        <Btn kind="ghost" label="Yedeği paylaş" onPress={() => Share.share({ message: JSON.stringify(withoutSecrets(data)) })} />
         <Input value={importText} onChangeText={setImportText} placeholder="Yedek metnini yapıştır" multiline style={{ minHeight: 70 }} />
         <Btn
           kind="ghost"
@@ -311,7 +328,7 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
               if (!d || !d.days) throw new Error();
               Alert.alert('Veriler değiştirilsin mi?', 'Mevcut veriler yedektekilerle değiştirilecek.', [
                 { text: 'Vazgeç', style: 'cancel' },
-                { text: 'Yükle', onPress: () => { onSave(migrate(d), 'Veriler yüklendi'); setImportText(''); } },
+                { text: 'Yükle', onPress: () => { onSave(migrate(keepSecrets(d, data)), 'Veriler yüklendi'); setImportText(''); } },
               ]);
             } catch {
               Alert.alert('Geçersiz yedek', 'Metnin tamamını kopyaladığından emin ol.');

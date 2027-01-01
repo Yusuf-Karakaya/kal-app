@@ -341,7 +341,8 @@ function renderWeightChart() {
     return;
   }
   const W = 320, H = 150, L = 34, R = 8, T = 10, B = 22;
-  const vals = trend.flatMap((p) => (p.raw != null ? [p.raw, p.trend] : [p.trend]));
+  const plan = trend.map((p, i) => (K.planActive(data, p.key) ? [i, K.plannedWeight(data.target, p.key)] : null)).filter(Boolean);
+  const vals = trend.flatMap((p) => (p.raw != null ? [p.raw, p.trend] : [p.trend])).concat(plan.map((q) => q[1]));
   const target = data.profile.targetWeight;
   let min = Math.min(...vals), max = Math.max(...vals);
   if (max - min < 2) { const mid = (max + min) / 2; min = mid - 1; max = mid + 1; }
@@ -358,17 +359,19 @@ function renderWeightChart() {
   }
   const short = (k) => K.keyToDate(k).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
   svg += `<text x="${L}" y="${H - 6}" class="axis">${short(trend[0].key)}</text><text x="${W - R}" y="${H - 6}" class="axis" text-anchor="end">${short(trend[trend.length - 1].key)}</text>`;
+  if (plan.length > 1) svg += `<path d="${plan.map(([i, v], n) => `${n ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')}" class="planline"/>`;
   svg += `<path d="${trend.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.trend).toFixed(1)}`).join('')}" class="trend"/>`;
   trend.forEach((p, i) => { if (p.raw != null) svg += `<circle cx="${x(i).toFixed(1)}" cy="${y(p.raw).toFixed(1)}" r="2.6" class="dot"/>`; });
   const lp = trend[trend.length - 1];
   svg += `<circle cx="${x(trend.length - 1).toFixed(1)}" cy="${y(lp.trend).toFixed(1)}" r="4" class="end"/></svg>`;
-  box.innerHTML = svg + '<div class="legend"><span><i class="lg-dot"></i>tartı</span><span><i class="lg-line"></i>trend</span></div>';
+  box.innerHTML = svg + '<div class="legend"><span><i class="lg-dot"></i>tartı</span><span><i class="lg-line"></i>trend</span>' + (plan.length > 1 ? '<span><i class="lg-plan"></i>plan</span>' : '') + '</div>';
 }
 
 function renderProgress() {
   const tk = K.todayKey();
   $('#weightInput').value = data.weights[tk] != null ? fmt1(data.weights[tk]) : '';
   $('#weightInput').placeholder = `Bugünkü kilon (son: ${fmt1(data.profile.weight)} kg)`;
+  renderGoalPlan();
   renderWeightChart();
 
   const trend = K.weightTrend(data.weights);
@@ -394,7 +397,7 @@ function renderProgress() {
         <div><strong>${fmt(est.avgIntake)}</strong><span>kcal/gün ortalama alım</span></div>
       </div>
       <p class="hint">Son ${est.days} günlük kayıtların ve kilo trendinden hesaplandı. Formülle bulunan değer ${fmt(formula)} kcal idi.</p>
-      ${Math.abs(diff) >= 50
+      ${data.target ? '<p class="hint">Hedef planın bu değeri kullanıyor; gerekirse güncellemeyi yukarıdaki kartta önerir.</p>' : Math.abs(diff) >= 50
     ? `<button type="button" class="btn full" id="applyTdee" data-cal="${est.suggestedCal}">Kalori hedefini ${fmt(est.suggestedCal)} kcal yap (${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff))})</button>`
     : '<p class="hint">Mevcut hedefin bu tahminle uyumlu.</p>'}`;
   } else {
@@ -442,7 +445,8 @@ function renderBars(el, rows, field, goal, cls) {
 function renderSettings() {
   const p = data.profile, g = data.goals, r = data.reminders;
   $('#pSex').value = p.sex; $('#pAge').value = p.age; $('#pHeight').value = p.height;
-  $('#pWeight').value = p.weight; $('#pActivity').value = String(p.activity); $('#pGoal').value = String(p.goal);
+  $('#pWeight').value = p.weight; $('#pActivity').value = String(p.activity); $('#pGoalPlan').hidden = $('#pGoalPlan').disabled = !data.target;
+  $('#pGoal').value = data.target ? 'plan' : [...$('#pGoal').options].some((o) => o.value === String(p.goal)) ? String(p.goal) : p.goal < 0 ? '-500' : '0';
   $('#pTarget').value = p.targetWeight ?? '';
   $('#pKb').value = data.kbWeight ?? 12;
   $('#goalCal').value = g.cal; $('#goalWater').value = g.water;
@@ -459,6 +463,7 @@ function renderSettings() {
   renderLockSettings();
   renderActivitiesSettings();
   renderAiSettings();
+  renderFs();
   renderMyFoods();
 }
 
@@ -631,7 +636,7 @@ function addWaterMl(ml, key = viewKey) {
 /* ================== Antrenman (Kettlebell Haftası) ================== */
 let wkKey = K.todayKey();
 let actAdd = { open: false, type: 'gym', min: 75 };
-const ACT_DEFAULT_MIN = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, other: 60 };
+const ACT_DEFAULT_MIN = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, walking: 40, other: 60 };
 
 function wkRing(p) {
   const r = 22, c = 2 * Math.PI * r;
@@ -921,6 +926,7 @@ function planDayHtml() {
     <div class="pl-big">${fmt(eaten.k)} <span>/ ${fmt(tot.k)} kcal</span></div>
     <div class="pl-bar"><i style="width:${Math.min(100, (eaten.k / tot.k) * 100)}%"></i></div>
     <p class="pl-macros"><b>${fmt(tot.p)} g</b> protein · <b>${fmt(tot.c)} g</b> karb · <b>${fmt(tot.f)} g</b> yağ · <b>${fmt(tot.l)} g</b> lif</p>
+    ${K.planActive(data, plKey) ? `<p class="hint">Hedef planı: bu günün hedefi ${fmt(K.goalsOn(data, plKey).cal)} kcal; porsiyonlar buna göre ayarlandı.</p>` : ''}
     <p class="hint">${future ? 'Gelecek gün: o gün geldiğinde "yedim" diye işaretleyebilirsin.' : 'Yediğin öğünü işaretle; Bugün sekmesindeki kayıtlara kendiliğinden eklenir.'}</p>
   </div>`;
   h += balanceHtml();
@@ -1282,7 +1288,7 @@ function readProfile() {
     height: num('#pHeight', data.profile.height),
     weight: num('#pWeight', data.profile.weight),
     activity: Number($('#pActivity').value),
-    goal: Number($('#pGoal').value),
+    goal: $('#pGoal').value === 'plan' ? data.profile.goal : Number($('#pGoal').value),
     targetWeight: target || undefined,
   };
 }
@@ -1407,7 +1413,10 @@ function bindEvents() {
 
   // Profil
   $('#calcBtn').onclick = () => {
-    const res = K.calcGoals(readProfile());
+    const profile = readProfile();
+    const inPlan = $('#pGoal').value === 'plan';
+    const trial = { ...data, profile, trainingBoost: $('#trainBoost').checked };
+    const res = inPlan ? { ...K.updatePlanGoals(trial).goals, ...K.bmrTdee(profile) } : K.calcGoals(profile);
     $('#goalCal').value = res.cal; $('#goalWater').value = res.water;
     $('#goalP').value = res.p; $('#goalC').value = res.c; $('#goalF').value = res.f;
     updateMacroSum();
@@ -1422,6 +1431,11 @@ function bindEvents() {
       cal: Number($('#goalCal').value), water: Number($('#goalWater').value),
       p: Number($('#goalP').value), c: Number($('#goalC').value), f: Number($('#goalF').value),
     } };
+    if (data.target) {
+      if ($('#pGoal').value !== 'plan') delete next.target;
+      // Profil ya da antrenman artışı değişti, kalori elle değiştirilmediyse plan hedefi yeniden hesaplanır
+      else if (next.goals.cal === data.goals.cal && (next.trainingBoost !== (data.trainingBoost !== false) || ['sex', 'age', 'height', 'activity'].some((k) => profile[k] !== data.profile[k]))) next = K.updatePlanGoals(next);
+    }
     // Profil kilosu değiştiyse bugünün tartısı olarak da kaydet
     if (profile.weight !== data.profile.weight) next = K.setWeight(next, K.todayKey(), profile.weight);
     commit(next, 'Hedefler kaydedildi');
@@ -1456,7 +1470,7 @@ function bindEvents() {
 
   // Yedek
   $('#exportBtn').onclick = async () => {
-    const { aiKey: _key, ...safe } = data; // API anahtarı yedeğe girmez
+    const safe = K.withoutSecrets(data); // API anahtarı ve FatSecret bağlantısı yedeğe girmez
     const json = JSON.stringify(lock ? await encryptJson(safe, lock.key, lock.salt) : safe);
     const filename = `kal-yedek-${K.todayKey()}.json`;
     // claude.ai sayfası dosyayı kendi onay penceresiyle kaydeder; olmazsa aşağıda panoya kopyalanır
@@ -1500,8 +1514,7 @@ function bindEvents() {
       return false;
     }
     if (!(await askConfirm('Mevcut veriler yedekteki verilerle değiştirilecek.', 'Yükle'))) return false;
-    delete imported.aiKey;
-    commit(K.migrate(data.aiKey ? { ...imported, aiKey: data.aiKey } : imported), 'Veriler yüklendi');
+    commit(K.migrate(K.keepSecrets(imported, data)), 'Veriler yüklendi');
     renderSettings();
     return true;
   };
@@ -1527,6 +1540,7 @@ function bindEvents() {
       if (viewKey > K.todayKey()) viewKey = K.todayKey();
       render();
       checkReminders();
+      fsSync();
     }
   });
 }
@@ -1655,9 +1669,12 @@ async function init() {
   bindPlan();
   bindActivitiesSettings();
   bindScan();
+  bindGoalPlan();
+  bindFs();
   bindMyFoods();
   renderDrinks();
   render();
+  fsSync();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && document.querySelector('link[rel=manifest]')) {
     try {
