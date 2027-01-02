@@ -138,13 +138,24 @@ başındaki sabitlerdedir; uygulamada menüyü değiştirirsen widget bunu bilme
   salon antrenmanı kısa sürüme geçer. "Tam antrenman yapacağım" ve "Salonu başka güne al" ile değiştirilir.
 
 ### Salon programı (Antrenman sekmesi)
-- 8 haftalık, haftada 3 gün (2–4 seçilebilir): **A** göğüs ve sırt (bacak yok), **B** omuz ve sırt + 2 set RDL, **C** üst vücut
-  hacmi + 2 set leg press. Üst vücut ağırlıklı; bacak koruma düzeyinde. Kilo verirken kası ve kuvveti korumak için kurulmuştur.
+- 8 haftalık, haftada 3 gün (2–4 seçilebilir): **A** göğüs ve sırt (bacak yok), **B** tendon, omuz ve sırt + 2 set RDL,
+  **C** tendon, üst vücut ve kol + 2 set yavaş leg press. Üst vücut ağırlıklı; bacak koruma düzeyinde. Kilo verirken kası ve kuvveti korumak için kurulmuştur.
 - 1. hafta alışma (2 set), 5. hafta hafif, diğerleri yükleme. Basketbol gibi bir aktiviteden önceki güne bacaksız seans gelir.
 - Her harekette kilo ve tekrar yazılır; uygulama sonraki hedefi söyler (tekrar aralığı dolunca ağırlık artar, takılınca azalır).
 - **Tam / Kısa** sürüm, makine doluysa alternatif hareket, salona gidilemeyen gün için evde tek kettlebell sürümü.
 - Yaklaşım Ağırsağlam'ın herkese açık ilkelerinden (temel hareketler, düzenli artış) ve ACSM 2026 direnç antrenmanı
   önerilerinden yararlanır; hareket seçimi ve metin bu projeye aittir, kanalın hazır programı değildir.
+
+### Tendon çalışması (salon programının içinde)
+- **B ve C** seanslarının başında, ısınmadan hemen sonra: **Aşil İtişi** (5 set, bacak başına 6 × 3 sn) ve **Diz Tendonu İtişi** (3 set).
+  Sabit bir ağırlığa karşı kısa ve çok güçlü itişlerdir. Dirsek B'de, omuz A ve C'de tutulur; C'nin ısınmasında Cossack bekleme,
+  yürüyüş günlerinde 7 dakikalık kalça ve duruş çalışması vardır.
+- Doz artar: 1. hafta 3 set ve 10 üzerinden 7 güç, 2. hafta 4 set ve 8 güç, 3. haftadan itibaren 5 set ve 9 güç. 5. hafta hafiftir,
+  12. haftadan sonra 3 set yeter. Ağrı 10 üzerinden 3'ü geçerse güç yarıya iner.
+- Aşil ve diz çalışması basketbol gibi bir aktiviteden önceki gün, o gün ve ertesi gün çıkar; iki ağır seans arasında en az 48 saat kalır.
+- **Başlat** tam ekran sayacı açar: hazırlan, it, bırak, dinlen. Sıradaki bacağı söyler, biten seti işaretler, sonraki bekleme
+  hareketine geçer. Ekran açık kalır; uygulamadan çıkılınca sayaç durur, set boşuna yazılmaz.
+- Haftanın kartı Aşil, diz, dirsek ve omuz setlerini sayar. "Tendon çalışması: neden böyle" bölümü kaynakları ve kanıtın sınırlarını anlatır.
 
 ### Kettlebell Haftası (Antrenman sekmesi)
 - Tek kettlebell ile 7 günlük program: alt vücut, üst vücut, aktif dinlenme, tüm vücut güç,
@@ -296,6 +307,7 @@ mobile/
     menu.ts                  kolay menü: yemekler, tarifler, pişirme günleri
     supps.ts                 takviyeler: saatleri, notları, işaretleme
     gym.ts                   salon programı: seanslar, dönemler, ağırlık önerisi
+    tendon.ts                tendon hareketleri, haftalık doz, bekleme sayacının akışı, kaynaklar
     workout.ts               Kettlebell Haftası programı ve antrenman takibi
     body.ts                  kas haritası, vücut kompozisyonu, vücut prototipi (SVG)
     core.test.ts             testler: npm run test:core
@@ -306,7 +318,7 @@ mobile/
   src/screens/               Bugün, Antrenman, Vücut, İlerleme, Ayarlar ekranları
 app/
   core.js                    çekirdeğin derlenmiş hali (elle düzenlenmez)
-  index.html, app.js, day.js, style.css, sw.js
+  index.html, app.js, day.js, hold.js (bekleme sayacı), goal.js, quick.js, scan.js, fs.js, style.css, sw.js
 ```
 
 Barkod ve etiket okuma kitaplıkları `app/vendor/` içindedir; `cd tools/scan-lib && npm install && npm run build` ile yeniden üretilir.
@@ -353,6 +365,10 @@ bir HTML dosyasına dönüştürür (claude.ai Artifact sayfası olarak yayınla
 - Şablondan üretilen yemekler (`tools/gen_foods.py` → `foods_gen.ts`): ham malzeme değerlerinden pişirme kurallarıyla
   hesaplanır (ızgarada su kaybı, kızartmada un ve yağ, zeytinyağlıda yağ ve soğan, hamur işinde hamur/iç oranı);
   tarifler değiştikçe değerler ±%20 sapabilir.
+- Tendon çalışması: hareket fikirleri herkese açık dört videodan ([Joey Bergles](https://youtu.be/mJ4sXPhdZwc),
+  [Jeremy Ethier](https://youtu.be/GSwL3Lgw6zI), [Ağırsağlam](https://youtu.be/I7mkd97ren0), [Insider Physical Therapy](https://youtu.be/tbrcpoyLJqc));
+  yük, açı ve doz araştırmalardan: [Mersmann 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5717808/), [Bohm 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4532714/),
+  [Tsai 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10960029/), [Lambrianides 2024](https://pubmed.ncbi.nlm.nih.gov/38671559/). Anlatım metinleri bu projeye aittir. Tıbbi öneri değildir.
 - Günlük harcama: Mifflin-St Jeor. Yakılan kalori: Compendium of Physical Activities MET değerleri.
 
 ## Yedeği taşımak

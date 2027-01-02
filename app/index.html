@@ -396,6 +396,13 @@
     </div>
   </div>
 
+  <div class="hold" id="hold" role="dialog" aria-modal="true" aria-labelledby="hName" hidden>
+    <div class="h-top"><div><b id="hName"></b><span id="hSub"></span></div><button type="button" class="h-x" id="hClose" aria-label="Sayacı kapat">✕</button></div>
+    <div class="h-mid"><div class="h-word" id="hWord" aria-live="polite"></div><div class="h-num" id="hNum" aria-hidden="true"></div><div class="h-side" id="hSide"></div></div>
+    <div class="h-bot"><div class="h-set"><span id="hSet"></span><span id="hLeft"></span></div><div class="h-bar"><i id="hBar"></i></div>
+      <div class="h-btns"><button type="button" id="hPause"></button><button type="button" id="hSkip">Geç</button></div></div>
+  </div>
+
   <div class="banner" id="banner" role="alert" hidden>
     <div class="banner-text">
       <strong id="bannerTitle"></strong>
@@ -470,6 +477,7 @@
   <script src="scan.js"></script>
   <script src="quick.js"></script>
   <script src="day.js"></script>
+  <script src="hold.js"></script>
   <script src="goal.js"></script>
   <script src="fs.js"></script>
   <script src="app.js"></script>

@@ -1,11 +1,11 @@
 // Kal: bugünün antrenmanı, öğünleri ve takviyeleri. Her dokunuş burada saklanır, bağlantılar kayıtları Kal'a taşır.
 const APP = "https://yusuf-karakaya.github.io/kal-app/app/";
 const START = Date.UTC(2027, 0, 4) / 86400000; // programın ilk Pazartesi günü
-// Kal'daki salon programı. Seans: kas, dakika [tam, kısa, hafif tam, hafif kısa], hareketler [ad, set, tekrar, kısa sürümde yok]
+// Kal'daki salon programı. Seans: kas, dakika [tam, kısa, hafif tam, hafif kısa, 12 haftadan sonra tam], hareketler [ad, set, tekrar, kısa sürümde yok]
 const GYM = {
-  A: ["Göğüs, sırt", [60, 45, 45, 30], [["Bench Press", 3, "6–8"], ["Göğüs Destekli Row", 3, "8–10"], ["Eğimli Dambıl Press", 3, "8–10"], ["Lat Pulldown", 3, "8–10"], ["Yana Açış", 3, "12–15"], ["Kablo Crunch", 3, "12–15", 1], ["Eğimli yürüyüş", 1, "10 dk", 1]]],
-  B: ["Omuz, sırt", [65, 40, 55, 35], [["Romanian Deadlift", 2, "8–10"], ["Dambıl Omuz Press", 3, "6–8"], ["Nötr Lat Pulldown", 3, "8–10"], ["Kablo Row, geniş", 2, "10–12", 1], ["Kablo Yana Açış", 3, "12–15"], ["Eğimli Dambıl Curl", 2, "10–12"], ["Triceps Pushdown", 2, "10–12"], ["Asılı Diz Çekme", 2, "8–12", 1], ["Eğimli yürüyüş", 1, "15 dk", 1]]],
-  C: ["Üst vücut", [65, 40, 60, 30], [["Leg Press", 2, "10–12"], ["Düz Dambıl Press", 3, "8–12"], ["Tek Kol Dambıl Row", 3, "10–12"], ["Kablo Fly", 2, "12–15", 1], ["Face Pull", 3, "12–15"], ["Hafif Yana Açış", 2, "15–20", 1], ["Hammer Curl", 2, "10–12"], ["Baş Üstü Triceps", 2, "10–12"], ["Eğimli yürüyüş", 1, "20 dk", 1]]],
+  A: ["Göğüs, sırt", [60, 45, 45, 35, 60], [["Dış Rotasyon Bekleme", 2, "30 sn"], ["Bench Press", 3, "6–8"], ["Göğüs Destekli Row", 3, "8–10"], ["Eğimli Dambıl Press", 3, "8–10"], ["Lat Pulldown", 3, "8–10"], ["Yana Açış", 3, "12–15"], ["Kablo Crunch", 3, "12–15", 1], ["Eğimli yürüyüş", 1, "10 dk", 1]]],
+  B: ["Omuz, sırt", [70, 45, 60, 40, 65], [["Aşil İtişi", 5, "6 itiş"], ["Diz Tendonu İtişi", 3, "6 itiş"], ["Romanian Deadlift", 2, "8–10"], ["Dambıl Omuz Press", 3, "6–8"], ["Nötr Lat Pulldown", 3, "8–10"], ["Kablo Row, geniş", 2, "10–12", 1], ["Kablo Yana Açış", 2, "12–15"], ["Eğimli Dambıl Curl", 2, "10–12"], ["Triceps Pushdown", 2, "10–12"], ["Dirsek Bekleme", 2, "30+30 sn", 1], ["Asılı Diz Çekme", 2, "8–12", 1], ["Eğimli yürüyüş", 1, "8 dk", 1]]],
+  C: ["Üst vücut", [70, 45, 60, 40, 65], [["Cossack Bekleme", 2, "20 sn", 1], ["Aşil İtişi", 5, "6 itiş"], ["Diz Tendonu İtişi", 3, "6 itiş"], ["Leg Press", 2, "6–8"], ["Düz Dambıl Press", 3, "8–12"], ["Tek Kol Dambıl Row", 3, "10–12"], ["Pec Deck", 2, "12–15", 1], ["Ters Pec Deck", 3, "12–15"], ["Yana Açış Bekleme", 2, "30 sn", 1], ["Scott Curl", 2, "10–12"], ["Baş Üstü Triceps", 2, "10–12"], ["Eğimli yürüyüş", 1, "10 dk", 1]]],
 };
 // Gün (0 Pazar): antrenman, kahvaltı, öğle, akşam, antrenman sonrası, akşam hazırlığı. Kcal, Kal'daki kolay menüden.
 const X = ["Whey, muz", 227];
@@ -53,9 +53,9 @@ const light = day => { const w = weekNo(day); return w === 1 || (w > 1 && w % 4 
 function training(ctx, day) {
   const d = DAYS[partsOf(day).weekday], short = placeOf(ctx, day) > 0;
   if (day < START) return { icon: "calendar", name: "Hazırlık", line: "Başlangıç " + partsOf(START).n + " Ocak", short: "Hazırlık" };
-  if (GYM[d.g]) return { icon: "barbell", gym: d.g, isShort: short, name: "Salon " + d.g, line: GYM[d.g][0] + " " + GYM[d.g][1][(light(day) ? 2 : 0) + (short ? 1 : 0)] + " dk", short: "Salon " + d.g, on: 1 };
+  if (GYM[d.g]) return { icon: "barbell", gym: d.g, isShort: short, name: "Salon " + d.g, line: GYM[d.g][0] + " " + GYM[d.g][1][!light(day) && !short && weekNo(day) > 12 ? 4 : (light(day) ? 2 : 0) + (short ? 1 : 0)] + " dk", short: "Salon " + d.g, on: 1 };
   if (d.g === "ball") return { icon: "basketball", name: "Basketbol", line: "Antrenman, 90 dk", short: "Basketbol", on: 1 };
-  if (d.g === "walk") return { icon: "person-simple-walk", name: "Yürüyüş", line: "Tempolu, 40 dk", short: "Yürüyüş", on: 1 };
+  if (d.g === "walk") return { icon: "person-simple-walk", name: "Yürüyüş", line: "35 dk + kalça", short: "Yürüyüş", on: 1 };
   return { icon: "bed", name: "Dinlenme", line: "Bugün toparlan", short: "Dinlenme" };
 }
 const hasX = day => day >= START && !!DAYS[partsOf(day).weekday].x; // antrenman sonrası öğünü
@@ -127,12 +127,12 @@ const energy = (ctx, s, width, h = 38) => HStack({ spacing: 10, height: h }, eat
 const PLACE = ["Ev", "Ofis", "Dışarı"], placeDay = ctx => (hour(ctx) >= 14 ? 1 : 0);
 function placeKey(ctx) {
   const d = placeDay(ctx), now = placeOf(ctx, today(ctx) + d);
-  return Button({ action: "place", args: { v: (now + 1) % 3, d } }, VStack({ spacing: 0, width: 54, height: 36, ...pick(now > 0) }, g13(d ? "Yarın" : "Bugün"), t(PLACE[now], 13, "semibold")));
+  return Button({ action: "place", args: { v: (now + 1) % 3, d } }, VStack({ spacing: 2, width: 54, height: 36, ...pick(now > 0) }, g13(d ? "Yarın" : "Bugün"), t(PLACE[now], 13, "semibold")));
 }
 function head(ctx, s, h) {
   const day = today(ctx), tr = training(ctx, day), done = doneOn(ctx, day).has("g"), big = ctx.family !== "medium", open = tabOf(ctx).v === "gym";
   const title = HStack({ spacing: 10, height: h, ...LEFT }, Icon(tr.icon, { font: 20, style: "duotone", color: INK, fill: LEAF, width: 36, height: 36, background: SOFT, cornerRadius: 10 }),
-    VStack({ align: "leading", spacing: big ? 6 : 4, ...LEFT }, t(tr.name + (tr.isShort ? ", kısa" : "") + (tr.gym && big ? (open ? " ×" : " ›") : ""), big ? 15 : 13, "bold", tr.gym && big ? { label: tr.name + (open ? ", hareketleri kapat" : ", hareketleri gör") } : {}), g13(tr.line)));
+    VStack({ align: "leading", spacing: big ? 6 : 3.5, ...LEFT }, t(tr.name + (tr.isShort ? ", kısa" : "") + (tr.gym && big ? (open ? " ×" : " ›") : ""), big ? 15 : 13, "bold", tr.gym && big ? { label: tr.name + (open ? ", hareketleri kapat" : ", hareketleri gör") } : {}), g13(tr.line)));
   return HStack({ spacing: 8, height: h, margin: { trailing: -4 } }, tr.gym && big ? Button({ action: "view", args: { v: "gym" } }, title) : title,
     big ? null : placeKey(ctx),
     !tr.on ? null : Button({ action: "tick", args: { p: "g" } }, big ? HStack({ width: 80, height: 32, background: done ? SOFT : INK, clip: "capsule" }, t(done ? "Yapıldı" : "Yaptım", 13, "semibold", { color: done ? INK : ON }))
@@ -154,11 +154,12 @@ const plate = (ctx, m, i, h) => { const [name, id, , kcal] = FOODS[m][i], n = ct
 const plates = (ctx, m, rows, cols, h) => VStack({ spacing: 8 }, Array.from({ length: rows }, (_, r) => HStack({ spacing: 8 }, Array.from({ length: cols }, (_, c) => plate(ctx, m, r * cols + c, h)))));
 const tabs = m => HStack({ spacing: 8 }, MEALS.map((name, i) => Button({ action: "view", args: { v: "food", m: i } }, HStack({ maxWidth: "infinity", height: 32, ...pick(i === m) }, t(name, 13, "semibold", { label: i === m ? name + ", seçili" : name })))));
 const foot = (ctx, h, food) => HStack({ spacing: 8 }, drink(h), go(ctx, "foto", null, "Foto", h), go(ctx, "yaz", null, "Yaz", h), Button({ action: "view", args: { v: "food" } }, button(null, food ? "Plan" : "Başka", h)));
-// Salonda bakılan liste
+// Salonda bakılan liste. Tendon itişinin seti haftaya göre değişir, kısa sürümde azalır
 function program(ctx, tr, room) {
-  const cap = light(today(ctx)) ? 2 : 9, rows = GYM[tr.gym][2].filter(x => !(tr.isShort && x[3]));
+  const w = weekNo(today(ctx)), easy = light(today(ctx)), push = easy || w > 12 ? 3 : w === 2 ? 4 : 9, rows = GYM[tr.gym][2].filter(x => !(tr.isShort && x[3]));
+  const dose = (sets, reps) => /dk/.test(reps) ? reps : Math.min(sets, ...(/itiş/.test(reps) ? [push, !tr.isShort ? 9 : sets > 3 ? 3 : 2] : [easy ? 2 : 9])) + " × " + reps;
   return List({ id: "program-" + tr.gym, spacing: 0 }, Header({ height: 32 }, t("Önce 7 dk ısın", 15, "semibold", LEFT)),
-    rows.map(([name, sets, reps]) => HStack({ spacing: 8, height: (room - 32) / Math.floor((room - 32) / 32), maxWidth: "infinity" }, t(name, 15, "semibold", LEFT), t(/dk/.test(reps) ? reps : Math.min(sets, cap) + " × " + reps, 15, "regular", { color: GRAY, fixedSize: true }))));
+    rows.map(([name, sets, reps]) => HStack({ spacing: 8, height: (room - 32) / Math.floor((room - 32) / 32), maxWidth: "infinity" }, t(name, 15, "semibold", LEFT), t(dose(sets, reps), 15, "regular", { color: GRAY, fixedSize: true }))));
 }
 // Bu hafta: her günün antrenmanı, yapılan dolu
 function week(ctx) {

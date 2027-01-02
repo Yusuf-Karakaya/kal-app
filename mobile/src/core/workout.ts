@@ -1,6 +1,7 @@
 // Kettlebell Haftası programı ve antrenman takibi (önceki "Kettlebell Haftası" uygulamasından taşındı)
 import { Activity, Data, addDays, keyToDate, todayKey, uid } from './model';
 import { GYM_ARMS, GYM_LEGS, GYM_LIGHT, GYM_REST, GYM_SESSIONS, GYM_SHORT_SKIP, GymSession, LiftSpec, applySwaps, gymPhase, gymSlotOf, gymVideoQuery, gymWeekSlots, isGymShort, logLift, nextGymSession, setGymSlot, suggestLift } from './gym';
+import { CLIPS, Hold, TENDONS, TENDON_HOME, TENDON_LEGS, TX, Tendon, doseSets, tendonDose, workMinutes } from './tendon';
 
 export interface Exercise {
   n: string;
@@ -17,14 +18,33 @@ export interface Exercise {
   skip?: boolean;
   /** Kilosu kaydedilen salon hareketi */
   lift?: LiftSpec;
+  /** Zamanlayıcıyla yapılan itiş ya da bekleme */
+  hold?: Hold;
+  /** Yavaş tekrar: indir, bekle, kaldır (sn) */
+  tempo?: [number, number, number];
+  /** Hangi tendonun haftalık setine sayılır */
+  tendon?: Tendon;
   /** Makine doluysa yapılacak karşılıkları */
-  alt?: { n: string; tip: string; lift?: LiftSpec }[];
+  alt?: { n: string; tip: string; lift?: LiftSpec; hold?: Hold; tempo?: [number, number, number]; /** en çok set */ s?: number; rest?: number }[];
   /** Alternatif seçildiyse asıl hareketin adı */
   base?: string;
   /** Süreli hareketin MET değeri */
   met?: number;
 }
-export interface Block { t: string; ex: Exercise[]; /** Programdan önce gösterilir (ısınma) */ pre?: boolean }
+export interface Block {
+  t: string;
+  ex: Exercise[];
+  /** Programdan önce gösterilir (ısınma) */
+  pre?: boolean;
+  /** Ekrandaki sırası; yoksa dizideki yeri (set anahtarları dizine bağlı olduğu için yeni bloklar hep sona eklenir) */
+  pos?: number;
+  /** Set sayısı haftanın tendon dozuna uyar */
+  dose?: boolean;
+  /** Başlığın altındaki not (haftanın dozu) */
+  note?: string;
+  /** İtiş gücü, 10 üzerinden */
+  effort?: number;
+}
 export interface WorkoutDay {
   k: string;
   /** Set anahtarlarının öneki (hangi programın günü olduğu) */
@@ -181,7 +201,8 @@ export const PROGRAM_GYM: WorkoutDay[] = DAY_K.map((k, i) => ({
   ...(i === 0 ? GYM_SESSIONS.A : i === 3 ? GYM_SESSIONS.B : i === 5 ? GYM_SESSIONS.C : i === 6 ? GYM_REST : GYM_LIGHT), k,
 }));
 /** Salona gidilemeyen günde aynı seansın tek kettlebell'le evdeki karşılığı */
-const GYM_HOME: Record<GymSession, WorkoutDay> = { A: PROGRAM_UPPER[0], B: PROGRAM_UPPER[3], C: PROGRAM_UPPER[1] };
+const withTendon = (d: WorkoutDay): WorkoutDay => ({ ...d, blocks: [...d.blocks!, { t: 'Tendon · diz ve Aşil', dose: true, ex: [TX.evDiz, TX.evAsil] }] });
+const GYM_HOME: Record<GymSession, WorkoutDay> = { A: PROGRAM_UPPER[0], B: withTendon(PROGRAM_UPPER[3]), C: withTendon(PROGRAM_UPPER[1]) };
 export const PROGRAMS: Record<Focus, WorkoutDay[]> = { balanced: PROGRAM, upper: PROGRAM_UPPER, gym: PROGRAM_GYM };
 export const FOCUS_LABEL: Record<Focus, string> = { balanced: 'Dengeli', upper: 'Üst vücut odaklı', gym: 'Salon' };
 type FocusData = Pick<Data, 'programFocus'> & Partial<Data>;
@@ -198,21 +219,49 @@ export const programWeek = (data: Data, key: string): WorkoutDay[] => {
   return DAY_K.map((_, i) => baseDay(addDays(mon, i), data));
 };
 
-/** Salon programında bir tarihin seansı; set sayısı haftanın dönemine göre */
+/** Tendon çalışmasının eklendiği gün; daha eski günler yapıldıkları hâliyle görünür */
+const TENDON_FROM = '2027-01-02';
+const TENDON_ADDED = new Set([TX.rotasyon.n, TX.cossack.n, TX.dirsek.n]);
+const OLD_LIGHT: Block[] = [{ ...GYM_LIGHT.blocks![0], ex: [GYM_LIGHT.blocks![0].ex[0], { n: 'Kalça ve omuz açma', s: 1, r: '5 dk', rest: 0, kg: 0, met: 2.5, tip: '90/90 kalça geçişi, kedi-deve ve duvarda omuz kaydırma: her birinden 8 tekrar.' }] }];
+/** O gün Aşil ve diz çalışması var mı: geçmişte işaretlenen set, bugün ve sonrasında plan */
+function legTendonOn(data: Data, key: string): boolean {
+  if (!/[BC]$/.test(gymSlotOf(data, key))) return false;
+  if (Object.entries(data.workouts?.[key] ?? {}).some(([ek, v]) => v.some(Boolean) && TENDON_LEGS.has(resolveExercise(key, ek)?.n ?? ''))) return true;
+  const y = addDays(key, -1);
+  return key >= todayKey() && !activeActs(data, key).length && !activeActs(data, addDays(key, 1)).length
+    && !legActs(data, y).some((a) => activityDone(data, y, a.id)) && !legTendonOn(data, y);
+}
+
+/** Salon programında bir tarihin seansı; set sayısı haftanın dönemine ve tendon dozuna göre */
 function gymDay(data: Data, key: string): WorkoutDay {
   const i = programIndex(key);
   const slot = gymSlotOf(data, key);
-  if (slot === 'off') return i === 6 ? { ...GYM_REST, k: DAY_K[i] } : { ...GYM_LIGHT, k: DAY_K[i], kp: 'gL' };
+  const old = key < TENDON_FROM;
+  if (slot === 'off') return i === 6 ? { ...GYM_REST, k: DAY_K[i] } : { ...GYM_LIGHT, k: DAY_K[i], kp: 'gL', ...(old ? { blocks: OLD_LIGHT } : {}) };
   const s = slot.slice(-1) as GymSession;
-  if (slot.startsWith('h')) {
-    const h = GYM_HOME[s];
-    return { ...h, k: DAY_K[i], kp: slot, name: `Evde · ${h.name}`, intro: `Salon ${s} yerine evde tek kettlebell'le 30–40 dakika. ${h.intro}` };
-  }
+  const home = slot.startsWith('h');
   const ph = gymPhase(data, key);
-  const short = isGymShort(data, key);
-  const g = GYM_SESSIONS[s];
-  return { ...g, k: DAY_K[i], kp: 'g' + s, blocks: g.blocks!.map((b) => ({ ...b, ex: b.ex.map((x) => ({ ...x, s: Math.min(x.s, ph.cap), ...(short && GYM_SHORT_SKIP.has(x.n) ? { skip: true } : {}) })) })) };
+  const short = !home && isGymShort(data, key);
+  const dose = tendonDose(ph.week, ph.light);
+  const gap = !old && s !== 'A' && legTendonOn(data, addDays(key, -1));
+  const g = home ? GYM_HOME[s] : GYM_SESSIONS[s];
+  const blocks = g.blocks!.filter((b) => !old || !b.dose).map((b) => ({
+    ...b, ...(!b.dose ? {} : home ? { note: TENDON_HOME } : { note: dose.text, effort: dose.effort }),
+    ex: b.ex.filter((x) => !old || !TENDON_ADDED.has(x.n)).map((x) => ({
+      ...x, s: x.hold ? doseSets(x.s, dose, short) : home ? x.s : Math.min(x.s, ph.cap),
+      ...((short && GYM_SHORT_SKIP.has(x.n)) || (gap && TENDON_LEGS.has(x.n)) ? { skip: true } : {}),
+    })),
+  }));
+  const notes = gap ? { notes: ['Dün de Aşil ve diz çalışması vardı. Tendon iki ağır seans arasında en az 48 saat ister; bugün bu hareketler yok.'] } : {};
+  return home
+    ? { ...g, k: DAY_K[i], kp: slot, blocks, ...notes, name: `Evde · ${g.name}`, intro: `Salon ${s} yerine evde tek kettlebell'le 30–40 dakika. ${g.intro}` }
+    : { ...g, k: DAY_K[i], kp: 'g' + s, blocks, ...notes };
 }
+/** Blokların ekrandaki sırası (dizin listesi); set anahtarları dizideki sırayla kalır */
+export const blockOrder = (p: WorkoutDay): number[] => {
+  const at = (i: number) => (p.blocks![i].pre ? -1 : p.blocks![i].pos ?? i);
+  return (p.blocks ?? []).map((_, i) => i).sort((a, b) => at(a) - at(b));
+};
 function baseDay(key: string, data?: FocusData): WorkoutDay {
   const f = focusOn(data, key);
   if (f === 'gym') return gymDay(data as Data, key);
@@ -241,10 +290,12 @@ const VIDEO: Record<string, string> = {
   'Baldır esnetme': 'calf stretch wall soleus', 'Kalça fleksör esnetme': 'hip flexor stretch half kneeling', 'Ayak bileği mobilitesi': 'ankle mobility knee to wall',
   'Hafif koşu ve yan adım': 'basketball dynamic warm up', 'Bacak sallama': 'leg swings warm up', 'Rotasyonlu hamle (lunge)': 'lunge with rotation warm up',
   'Kol çevirme ve omuz açma': 'arm circles shoulder warm up', 'Hafif sıçrama (pogo)': 'pogo jumps warm up',
+  'Dış Rotasyon Bekleme': 'cable external rotation isometric hold shoulder',
 };
 
-/** Hareketin YouTube Shorts aramasının adresi */
+/** Hareketin videodaki anı; yoksa YouTube aramasının adresi */
 export function videoUrl(name: string): string {
+  if (CLIPS[name]) return CLIPS[name];
   const g = gymVideoQuery(name);
   if (g) return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(g);
   const q = VIDEO[name];
@@ -264,14 +315,27 @@ export const programIndex = (key: string) => (keyToDate(key).getDay() + 6) % 7;
 export function programFor(key: string, data?: FocusData): WorkoutDay {
   const base = baseDay(key, data);
   const any = !!data && (!!data.activities?.length || Object.keys(data.extraActivities ?? {}).length > 0);
-  const day = any ? adjustForActivities(data as Data, key, base) : base;
+  const day = quietTendon(any ? adjustForActivities(data as Data, key, base) : base);
   return data && day.kp?.startsWith('g') ? applySwaps(data, day) : day;
 }
+/** Aşil ve diz çalışması o gün çıktıysa (basketbol, 48 saat) başlıktaki açıklama da ondan söz etmez */
+const quietTendon = (p: WorkoutDay): WorkoutDay => {
+  const own = (p.blocks ?? []).filter((b) => b.dose);
+  return p.kp?.startsWith('g') && own.length && own.every((b) => b.ex.every((x) => x.skip))
+    ? { ...p, focus: p.focus.replace('Tendon · ', ''), intro: 'Aşil ve diz tendonu bugün dinleniyor. Kalan hareketleri kontrollü yap.' } : p;
+};
 /**
  * Set anahtarı. Önek hangi programın hareketi olduğunu söyler (üst vücut "u", salon "gA", evde "hA"); böylece program
  * değişince ya da salon günü kayınca eski kayıtlar karışmaz. Gün verilirse önek günden alınır.
  */
 export const exKey = (bi: number, ei: number, data?: Pick<Data, 'programFocus'>, day?: WorkoutDay) => `${day?.kp ?? (focusOf(data) === 'upper' ? 'u' : '')}${bi}-${ei}`;
+/** Ekranda bu hareketten hemen sonra gelen, bitmemiş bekleme hareketi */
+export function nextHold(data: Data, key: string, ek: string): { x: Exercise; ek: string } | null {
+  const p = programFor(key, data);
+  const list = blockOrder(p).flatMap((bi) => p.blocks![bi].ex.map((x, ei) => ({ x, ek: exKey(bi, ei, data, p) }))).filter((e) => !e.x.skip);
+  const n = list[list.findIndex((e) => e.ek === ek) + 1];
+  return n?.x.hold && (data.workouts?.[key]?.[n.ek] ?? []).filter(Boolean).length < n.x.s ? n : null;
+}
 
 /** Saklanan bir set anahtarının hangi harekete ait olduğunu bulur */
 export function resolveExercise(key: string, ek: string): Exercise | undefined {
@@ -425,12 +489,12 @@ export function activityKcal(data: Data, key: string): number {
 /** Bacak ağırlıklı hareketler (squat, RDL, köprü, thruster) */
 const LEG_PRIMARY = new Set([
   'Tempolu Goblet Squat', 'Tek Bacak RDL', 'Bulgarian Split Squat', 'Cossack Squat', 'Tek Bacak Glute Bridge',
-  'Goblet Thruster', 'Goblet Squat (hafif)', 'Goblet Squat Bekleme', ...GYM_LEGS,
+  'Goblet Thruster', 'Goblet Squat (hafif)', 'Goblet Squat Bekleme', ...GYM_LEGS, ...TENDON_LEGS,
 ]);
 /** Sıçramalı / patlayıcı, bacakları yoran hareketler */
 const BALLISTIC = new Set(['Tek Kol Swing', 'Swing EMOM', 'Swing → Clean → Press → Squat', 'Kettlebell Snatch', 'Burpee']);
 /** Kavrama ve ön kolu yoran hareketler (top kontrolü, şut bileği) */
-const GRIP = new Set(['Wrist Curl', 'Reverse Wrist Curl', 'Hammer Curl', 'Waiter Walk', 'Suitcase Carry', 'Bottoms-up Carry', 'Kettlebell Curl', ...GYM_ARMS.filter((n) => n.includes('Curl'))]);
+const GRIP = new Set(['Wrist Curl', 'Reverse Wrist Curl', 'Hammer Curl', 'Waiter Walk', 'Suitcase Carry', 'Bottoms-up Carry', 'Kettlebell Curl', TX.dirsek.n, ...GYM_ARMS.filter((n) => n.includes('Curl'))]);
 /** Dirsek açan kasları (triseps) yoran hareketler: şutun ana kası */
 const TRICEPS = new Set(['Overhead Triceps Extension', 'Close-grip Push-up', 'Ayak Yüksek Push-up', 'Tek Kol Floor Press', ...GYM_ARMS.filter((n) => n.includes('Triceps'))]);
 
@@ -438,8 +502,8 @@ const RECOVERY_BLOCK: Block = {
   t: 'Basketbol sonrası toparlanma',
   ex: [
     { n: 'Baldır esnetme', s: 2, r: '45 sn / bacak', rest: 15, kg: 0, tip: 'Duvara yaslan, arka bacak düz, topuk yerde. Ardından dizi hafif bükerek tekrarla (soleus).' },
-    { n: 'Kalça fleksör esnetme', s: 2, r: '45 sn / taraf', rest: 15, kg: 0, tip: 'Yarım diz çök, kalçayı sık ve öne it; beli büzme.' },
     { n: 'Ayak bileği mobilitesi', s: 2, r: '10 / yön', rest: 15, kg: 0, tip: 'Ayak bileğini iki yöne yavaş çevir, sonra dizi parmak ucuna doğru it (diz-duvar testi).' },
+    { n: 'Kalça fleksör esnetme', s: 2, r: '45 sn / taraf', rest: 15, kg: 0, tip: 'Yarım diz çök, kalçayı sık ve öne it; beli büzme.' },
   ],
 };
 
@@ -470,6 +534,7 @@ const activeActs = (data: Data, key: string) => legActs(data, key).filter((a) =>
  *   kavrama ve triseps hareketleri yok; başta 10 dk ısınma.
  * - Sonraki gün (gittiysen): bacak/sıçrama yok, toparlanma hareketleri eklenir.
  * - Hafta içinde gidildiyse: üst vücut programındaki "bacak koruma" squat'ı atlanır.
+ * - Salon programında bacak, Aşil ve diz çalışması önceki gün, aktivite günü ve ertesi gün tamamen çıkar.
  * - "Gitmedim" seçilirse o aktivite için hiçbir düzenleme yapılmaz.
  */
 export function adjustForActivities(data: Data, key: string, base: WorkoutDay): WorkoutDay {
@@ -510,18 +575,25 @@ export function adjustForActivities(data: Data, key: string, base: WorkoutDay): 
         ? `${title} günü: ${own} sadece bu aktiviteden SONRA yap ya da hiç yapma. Öncesinde yaparsan kol, el ve bacak yorgunluğu şut isabetini ve sıçramanı düşürür. Kavrama, ön kol ve triseps hareketleri bu yüzden çıkarıldı; başa 10 dk ısınma eklendi.`
         : `${title} günü: asıl antrenmanın bu. Program bugün isteğe bağlı; yapacaksan hafif tut. Bacak ve sıçramalı hareketler çıkarıldı, kalan hareketlerden birer set düşüldü.`);
   } else if (yesterday.length && day.blocks && !day.rest) {
-    each((x) => { if (LEG_PRIMARY.has(x.n) || BALLISTIC.has(x.n)) x.skip = true; });
-    day.blocks.push(JSON.parse(JSON.stringify(RECOVERY_BLOCK)));
-    notes.push(`Bir önceki gün ${name(yesterday)} yapıldı: bacak ve sıçrama hareketleri çıkarıldı, toparlanma hareketleri eklendi.`);
+    let tendon = false;
+    each((x) => { if (LEG_PRIMARY.has(x.n) || BALLISTIC.has(x.n)) { x.skip = true; tendon ||= TENDON_LEGS.has(x.n); } });
+    // Yürüyüş gününde kalça önü zaten açılıyor: aynı esnetme ikinci kez yazılmaz
+    const dup = day.blocks.some((b) => b.ex.some((x) => x.n === TX.havlu.n));
+    day.blocks.push(JSON.parse(JSON.stringify({ ...RECOVERY_BLOCK, ex: dup ? RECOVERY_BLOCK.ex.slice(0, 2) : RECOVERY_BLOCK.ex })));
+    notes.push(`Bir önceki gün ${name(yesterday)} yapıldı: ${tendon ? 'bacak, Aşil ve diz çalışması' : 'bacak ve sıçrama hareketleri'} çıkarıldı, toparlanma hareketleri eklendi.`);
   } else if (tomorrow.length && day.blocks && !day.rest) {
     const sk = skill(tomorrow);
-    let legChanged = false, armChanged = false;
+    const gym = base.kp?.startsWith('g');
+    let legChanged = false, legOut = false, armChanged = false;
     each((x) => {
-      if (BALLISTIC.has(x.n)) { x.skip = true; legChanged = true; }
+      if (TENDON_LEGS.has(x.n) || (gym && LEG_PRIMARY.has(x.n))) { x.skip = true; legOut = true; }
+      else if (sk && x.n === TX.dirsek.n) x.skip = true;
+      else if (BALLISTIC.has(x.n)) { x.skip = true; legChanged = true; }
       else if (LEG_PRIMARY.has(x.n)) { x.s = Math.max(2, Math.ceil(x.s / 2)); legChanged = true; }
-      else if (sk && (GRIP.has(x.n) || TRICEPS.has(x.n))) { x.s = Math.max(2, x.s - 1); armChanged = true; }
+      else if (sk && (GRIP.has(x.n) || TRICEPS.has(x.n)) && x.s > 2) { x.s -= 1; armChanged = true; }
     });
     const parts: string[] = [];
+    if (legOut) parts.push('bacak, Aşil ve diz çalışması çıkarıldı');
     if (legChanged) parts.push('bacak hacmi azaltıldı, sıçramalı hareketler çıkarıldı');
     if (armChanged) parts.push('triseps ve kavrama hareketlerinden birer set düşüldü');
     notes.push(`Ertesi gün ${name(tomorrow)} var: ${parts.length ? parts.join('; ') : 'bu günün programı zaten bacakları yormuyor'}.`
@@ -533,8 +605,25 @@ export function adjustForActivities(data: Data, key: string, base: WorkoutDay): 
     if (changed) notes.push('Bu hafta yaptığın aktivite (basketbol, salon vb.) bacaklarını yeterince çalıştırdı: bacak koruma squat’ı atlandı.');
   }
   if (!notes.length) return base;
-  day.notes = notes;
+  day.notes = [...(base.notes ?? []), ...notes];
   return day;
+}
+
+/** Haftanın tendon setleri: yapılan ve planlanan (basketbol ya da 48 saat kuralıyla çıkanlar sayılmaz) */
+export function tendonWeek(data: Data, key: string): { id: Tendon; label: string; done: number; total: number }[] {
+  const mon = addDays(key, -programIndex(key));
+  const out = (Object.keys(TENDONS) as Tendon[]).map((id) => ({ id, label: TENDONS[id], done: 0, total: 0 }));
+  for (let i = 0; i < 7; i++) {
+    const k = addDays(mon, i);
+    const p = programFor(k, data);
+    (p.blocks ?? []).forEach((b, bi) => b.ex.forEach((x, ei) => {
+      const o = !x.skip && out.find((t) => t.id === x.tendon);
+      if (!o) return;
+      o.total += x.s;
+      o.done += Math.min(x.s, (data.workouts?.[k]?.[exKey(bi, ei, data, p)] ?? []).filter(Boolean).length);
+    }));
+  }
+  return out.filter((t) => t.total);
 }
 
 /** Haftanın (Pazartesi–Pazar) set ilerlemesi */
@@ -595,10 +684,12 @@ export function completeDay(data: Data, key: string): Data {
 }
 /** Günün tahmini süresi (dk) */
 export const dayMinutes = (p: WorkoutDay) => Math.round((p.blocks ?? []).flatMap((b) => b.ex).filter((x) => !x.skip)
-  .reduce((a, x) => a + (x.s === 1 && x.r.includes('dk') ? parseInt(x.r, 10) || 0 : x.s * (0.75 + x.rest / 60)), 0) / 5) * 5;
+  .reduce((a, x) => a + (x.s === 1 && x.r.includes('dk') ? parseInt(x.r, 10) || 0 : x.s * (workMinutes(x) + x.rest / 60)), 0) / 5) * 5;
 
 /** Salon setinin MET değeri (Compendium: ağırlık çalışması, yoğun ≈ 6) */
 const LIFT_MET = 6;
+/** Bir setin yaktığı (dinlenmesiyle): süreli bekleme kendi MET değeriyle, diğerleri türüne göre */
+const setKcal = (x: Exercise, perMin: (met: number) => number) => perMin(x.met ?? (x.lift ? LIFT_MET : x.kg ? 9.8 : 8)) * workMinutes(x) + perMin(2.5) * (x.rest / 60);
 /**
  * Yakılan kalori tahmini: kettlebell çalışması ~9,8 MET (Compendium of Physical Activities),
  * set başına ~45 sn iş + programdaki dinlenme (~2,5 MET). Bilgi amaçlıdır; günlük hedef zaten aktivite katsayısını içerir.
@@ -616,8 +707,7 @@ export function burnedKcal(data: Data, key: string): number {
       kcal += perMin(x.met ?? 3.5) * (parseInt(x.r, 10) || 30); // yürüyüş
       continue;
     }
-    const work = x.r.includes('/ dk') ? 1 : 0.75;
-    kcal += n * (perMin(x.lift ? LIFT_MET : x.kg ? 9.8 : 8) * work + perMin(2.5) * (x.rest / 60));
+    kcal += n * setKcal(x, perMin);
   }
   return Math.round(kcal);
 }
@@ -631,8 +721,7 @@ export function plannedBurn(data: Data, key: string): number {
   for (const b of p.blocks) for (const x of b.ex) {
     if (x.skip || b.pre) continue;
     if (x.r.includes('dk') && x.s === 1) { kcal += perMin(x.met ?? 3.5) * (parseInt(x.r, 10) || 30); continue; }
-    const work = x.r.includes('/ dk') ? 1 : 0.75;
-    kcal += x.s * (perMin(x.lift ? LIFT_MET : x.kg ? 9.8 : 8) * work + perMin(2.5) * (x.rest / 60));
+    kcal += x.s * setKcal(x, perMin);
   }
   return Math.round(kcal);
 }

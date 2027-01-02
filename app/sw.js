@@ -1,8 +1,8 @@
 // Service worker: çevrimdışı önbellek + bildirim tıklama
-const CACHE = 'kal-v28';
+const CACHE = 'kal-v29';
 // Fotoğraf tanıma dosyaları büyük ve değişmez: ilk kullanımda inip sürümler arasında kalır
 const VENDOR = 'kal-vendor-2';
-const ASSETS = ['./', './index.html', './style.css', './core.js', './scan.js', './quick.js', './day.js', './goal.js', './fs.js', './app.js', './manifest.json', './icon.svg'];
+const ASSETS = ['./', './index.html', './style.css', './core.js', './scan.js', './quick.js', './day.js', './hold.js', './goal.js', './fs.js', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));

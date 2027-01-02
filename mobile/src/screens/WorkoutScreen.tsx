@@ -5,18 +5,19 @@ import {
   ACTIVITY_TYPES, Activity, Data, FOCUS_LABEL, Focus, GYM_PROGRAMS, PROGRESSION_NOTES, activitiesOn, activityDone, activityKcal, activitySkipped,
   addDayActivity, addDays, burnedKcal, gymProgramOf, isDayActivity, removeDayActivity, setGymProgram,
   dayProgress, exKey, fmt, keyToDate, programFor, programWeek, resetWorkoutDay, todayKey, toggleActivity, toggleActivitySkip, toggleLiftSet, videoUrl,
-  Exercise, GYM_NOTES, completeDay, focusOn,
+  Exercise, GYM_NOTES, blockOrder, completeDay, exMeta, focusOn, holdPlan,
   weekProgress,
 } from '../data';
 import { GymOffer, startGymProgram } from './DayCard';
 import { AltPicker, GymPhaseCard, GymSlotPicker, LiftRow } from './GymParts';
+import HoldTimer, { HoldJob } from './HoldTimer';
 import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
 
 const ACT_DEFAULT_MIN: Record<Activity['type'], number> = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, walking: 40, other: 60 };
 const GYM_OPTS: { value: 'A' | 'B' | 'free'; label: string }[] = [{ value: 'A', label: 'Salon A' }, { value: 'B', label: 'Salon B' }, { value: 'free', label: 'Serbest' }];
 
 export interface RestTimer { end: number; total: number; label: string }
-interface Props { data: Data; commit: (d: Data, msg?: string) => void; startTimer: (t: RestTimer) => void }
+interface Props { data: Data; commit: (d: Data, msg?: string) => void; startTimer: (t: RestTimer | null) => void }
 
 export default function WorkoutScreen({ data, commit, startTimer }: Props) {
   const c = useTheme();
@@ -27,6 +28,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
   const [addType, setAddType] = useState<Activity['type']>('gym');
   const [addMin, setAddMin] = useState('75');
   const [addGym, setAddGym] = useState<'A' | 'B' | 'free'>('A');
+  const [job, setJob] = useState<HoldJob | null>(null);
   useEffect(() => setAdding(false), [key]);
 
   const kb = data.kbWeight ?? 12;
@@ -55,8 +57,16 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
     if (!wasOn && rest && key === tk) startTimer({ end: Date.now() + rest * 1000, total: rest, label: `${name} · set ${si + 1}/${of}` });
   };
 
+  const startHold = (ek: string) => {
+    const [bi, ei] = ek.replace(/^(u|[gh][ABC]|gL)/, '').split('-').map(Number);
+    const b = p.blocks![bi];
+    startTimer(null);
+    setJob({ k: key, ek, x: b.ex[ei], effort: b.effort });
+  };
+
   return (
     <View style={{ gap: 14 }}>
+      {job && <HoldTimer key={job.k + job.ek} job={job} data={data} commit={commit} onClose={() => setJob(null)} onNext={startHold} />}
       <View style={s.head}>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: c.text }]}>{focus === 'gym' ? 'Salon programı' : 'Kettlebell haftası'}</Text>
@@ -237,9 +247,10 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
           </Text>
         </Card>
       ) : (
-        (p.blocks ?? []).map((b, bi) => ({ b, bi })).sort((x, y) => (y.b.pre ? 1 : 0) - (x.b.pre ? 1 : 0)).map(({ b, bi }) => b.ex.every((x) => x.skip) ? null : (
+        blockOrder(p).map((bi) => ({ b: p.blocks![bi], bi })).map(({ b, bi }) => b.ex.every((x) => x.skip) ? null : (
           <View key={b.t} style={{ gap: 10 }}>
             <Text style={[s.blockT, { color: c.muted }]}>{b.t.toLocaleUpperCase('tr-TR')}</Text>
+            {b.note ? <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18 }}>{b.note}</Text> : null}
             {b.ex.map((x, ei) => {
               if (x.skip) return null;
               const ek = exKey(bi, ei, data, p);
@@ -252,7 +263,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{x.n}</Text>
                       <Text style={{ color: c.muted, fontSize: 12 }}>
-                        <Text style={{ color: c.text, fontWeight: '700' }}>{x.s === 1 && x.r.includes('dk') ? x.r : `${x.s} × ${x.r}`}</Text>{x.rest ? ` · ${x.rest} sn dinlenme` : ''}
+                        <Text style={{ color: c.text, fontWeight: '700' }}>{exMeta(x)}</Text>{x.rest ? ` · ${x.rest} sn dinlenme` : ''}
                       </Text>
                     </View>
                     {vid ? (
@@ -266,6 +277,8 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
                   </View>
                   {openTip === ek && <><Text style={[s.tip, { backgroundColor: c.sunk, color: c.text }]}>{x.tip}</Text><AltPicker data={data} commit={commit} x={x} /></>}
                   {x.lift && <LiftRow data={data} commit={commit} k={key} x={x} ek={ek} />}
+                  {x.hold && <Btn kind={all ? 'ghost' : 'primary'} style={{ marginTop: 10 }} onPress={() => startHold(ek)}
+                    label={all ? 'Yeniden' : `▶ Başlat, ~${Math.max(1, Math.round(holdPlan(x, arr).reduce((a, q) => a + q.sec, 0) / 60))} dk`} />}
                   <View style={s.sets}>
                     {Array.from({ length: x.s }, (_, si) => {
                       const on = !!arr[si];
@@ -281,7 +294,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
                         </Pressable>
                       );
                     })}
-                    {!x.lift && !x.met && <Text style={{ marginLeft: 'auto', color: c.muted, fontSize: 12 }}>{x.kg ? `${kb} kg` : 'vücut ağırlığı'}</Text>}
+                    {!x.lift && !(x.met && !x.kg) && <Text style={{ marginLeft: 'auto', color: c.muted, fontSize: 12 }}>{x.kg ? `${kb} kg` : 'vücut ağırlığı'}</Text>}
                   </View>
                 </View>
               );

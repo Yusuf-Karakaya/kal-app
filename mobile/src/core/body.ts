@@ -167,8 +167,8 @@ export function muscleAdvice(data: Data): { muscle: Muscle; text: string }[] {
     out.push({ muscle: 'quads', text: 'Üst vücut odağındasın: bacaklar haftada birkaç setle yalnızca korunuyor. Bacakların, toplam yağ oranın düştükçe incelir; bölgesel yağ yakmak mümkün değil.' });
   }
   if (focus === 'gym') {
-    out.push({ muscle: 'quads', text: 'Salon programında bacaklar haftada 4 setle yalnızca korunuyor; basketbol ve yürüyüş üstüne ekleniyor. Bacakların toplam yağ oranın düştükçe incelir.' });
-    out.push({ muscle: 'forearms', text: 'Ön kol, trapez ve bel için ayrı hareket yok: çekiş hareketleri ve RDL bunları dolaylı çalıştırıyor.' });
+    out.push({ muscle: 'quads', text: 'Salon programında bacaklar haftada 4 ağır setle yalnızca korunuyor. Aşil ve diz itişleri tendon için; kası büyütmeyecek kadar kısa. Bacakların toplam yağ oranın düştükçe incelir.' });
+    out.push({ muscle: 'forearms', text: 'Ön kol, trapez ve bel için ayrı hareket yok: çekiş hareketleri ve RDL bunları dolaylı çalıştırıyor. İstersen alternatiflerden Ters Tutuş Curl (ön kol) ya da Kelso Shrug (trapez) seç.' });
     return out;
   }
   for (const m of MUSCLE_ORDER) {

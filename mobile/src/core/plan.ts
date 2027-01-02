@@ -310,9 +310,9 @@ function baseDayMeals(data: Data, key: string): PlanMeal[] {
 }
 
 /* ---------- hedef planına göre porsiyon ---------- */
-/** Kısılabilen kalemler: önce karbonhidrat, yetmezse kuruyemiş; protein, sebze ve basket öncesi öğün değişmez */
-const FIT_TIERS = [new Set(['tPatates', 'patates', 'bulgur', 'pirinc', 'makarna', 'ekmek', 'ofisPilav', 'yulaf']), new Set(['ceviz', 'badem', 'zeytin', 'fistikEzme'])];
-const FIT_STEP: Record<string, number> = { ekmek: 15, zeytin: 4, tPatates: 10, patates: 10, ofisPilav: 10 };
+/** Kısılabilen kalemler: önce karbonhidrat, sonra kuruyemiş, yine yetmezse meyve yarım olur; protein, sebze ve basket öncesi öğün değişmez */
+const FIT_TIERS = [new Set(['tPatates', 'patates', 'bulgur', 'pirinc', 'makarna', 'ekmek', 'ofisPilav', 'yulaf']), new Set(['ceviz', 'badem', 'zeytin', 'fistikEzme']), new Set(['muz', 'elma'])];
+const FIT_STEP: Record<string, number> = { ekmek: 15, zeytin: 4, tPatates: 10, patates: 10, ofisPilav: 10, muz: 60, elma: 90 };
 const sumK = (meals: PlanMeal[]) => meals.reduce((a, m) => addM(a, macroOf(m.items)), Z());
 /** Günün porsiyonlarını kalori ve protein hedefine yaklaştırır (kalemler en fazla yarıya iner ya da %40 artar) */
 function fitMeals(meals: PlanMeal[], cal: number, prot: number): PlanMeal[] {
@@ -325,7 +325,7 @@ function fitMeals(meals: PlanMeal[], cal: number, prot: number): PlanMeal[] {
   for (const tier of FIT_TIERS) {
     const diff = sumK(out).k - cal;
     if (Math.abs(diff) <= 30 || (diff < 0 && tier !== FIT_TIERS[0])) break;
-    const can = (m: PlanMeal, id: string) => !m.out && tier.has(id);
+    const can = (m: PlanMeal, id: string) => !m.out && tier.has(id) && !m.t.startsWith('Basket');
     const k = out.reduce((a, m) => a + m.items.reduce((s, [id, g]) => s + (can(m, id) ? (PLAN_FOODS[id].k * g) / 100 : 0), 0), 0);
     if (!k) continue;
     const f = Math.min(1.4, Math.max(0.5, 1 - diff / k));

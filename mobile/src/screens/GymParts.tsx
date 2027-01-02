@@ -1,9 +1,9 @@
 // Salon programının Antrenman ekranındaki parçaları: dönem kartı, seans seçimi, kilo/tekrar satırı
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import {
-  Data, Exercise, GYM_WEEKS, GYM_WHY, GymSlot, dayMinutes, focusOn, gymDaysOf, gymPhase, gymSlotOf, isGymShort, keyToDate, liftProgress, logLift,
-  nextGymSession, programFor, setGymShort, setGymSlot, startGym, suggestLift, swapExercise, todayKey, toggleGymDay,
+  Data, Exercise, GYM_WEEKS, GYM_WHY, GymSlot, TENDON_RULE, TENDON_SOURCES, TENDON_VIDEOS, TENDON_WHY, dayMinutes, focusOn, gymDaysOf, gymPhase, gymSlotOf, isGymShort, keyToDate, liftProgress, logLift,
+  nextGymSession, programFor, setGymShort, setGymSlot, startGym, suggestLift, swapExercise, tendonWeek, todayKey, toggleGymDay,
 } from '../data';
 import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
 
@@ -14,7 +14,9 @@ const kgT = (x: number) => (Math.round(x * 100) / 100).toLocaleString('tr-TR');
 export function GymPhaseCard({ data, commit, k }: Props) {
   const c = useTheme();
   const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState(false);
   if (focusOn(data, k) !== 'gym') return null;
+  const ten = tendonWeek(data, k);
   const ph = gymPhase(data, k);
   const days = gymDaysOf(data);
   const before = !!data.gymStart && data.gymStart > k;
@@ -27,6 +29,19 @@ export function GymPhaseCard({ data, commit, k }: Props) {
         </View>
       )}
       <Text style={{ color: c.text, lineHeight: 21 }}>{ph.text} <Text style={{ fontWeight: '700' }}>{ph.rir}.</Text></Text>
+      {ten.length > 0 && (
+        <View style={{ flexDirection: 'row', gap: 10 }} accessibilityLabel="Haftanın tendon setleri">
+          {ten.map((t) => (
+            <View key={t.id} style={{ flex: 1, gap: 4 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: c.muted, fontSize: 12 }}>{t.label}</Text>
+                <Text style={{ color: c.text, fontSize: 12, fontWeight: '700' }}>{t.done}/{t.total}</Text>
+              </View>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: c.line, overflow: 'hidden' }}><View style={{ height: '100%', width: `${Math.min(1, t.done / t.total) * 100}%`, backgroundColor: c.leaf }} /></View>
+            </View>
+          ))}
+        </View>
+      )}
       <Btn kind="ghost" label={open ? 'Kapat' : 'Salon günleri ve program'} onPress={() => setOpen(!open)} />
       {open && (
         <>
@@ -46,6 +61,17 @@ export function GymPhaseCard({ data, commit, k }: Props) {
           {top.length > 0 && <Text style={{ color: c.text, fontWeight: '700', marginTop: 6 }}>Kuvvetin nasıl gidiyor</Text>}
           {top.map((x) => <Text key={x.n} style={{ color: c.text, fontSize: 13 }}>{x.n}: {kgT(x.from.kg)}×{x.from.r} → {kgT(x.to.kg)}×{x.to.r} ({x.pct > 0 ? '+' : ''}{x.pct}%)</Text>)}
           <Btn kind="ghost" label="Programı 1. haftadan başlat" onPress={() => commit(startGym(data, todayKey(), true), 'Program yeniden başladı')} />
+        </>
+      )}
+      <Btn kind="ghost" label={why ? 'Kapat' : 'Tendon çalışması: neden böyle'} onPress={() => setWhy(!why)} />
+      {why && (
+        <>
+          <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>{TENDON_RULE}</Text>
+          {TENDON_WHY.map((x) => <Text key={x} style={{ color: c.text, fontSize: 13, lineHeight: 19 }}>• {x}</Text>)}
+          <Text style={{ color: c.text, fontWeight: '700', marginTop: 6 }}>Videolardan alınanlar</Text>
+          {TENDON_VIDEOS.map((x) => <Text key={x.u} style={{ color: c.text, fontSize: 13, lineHeight: 19 }}>• <Text style={{ color: c.leaf, textDecorationLine: 'underline' }} accessibilityRole="link" onPress={() => Linking.openURL(x.u)}>{x.t}</Text>: {x.use}</Text>)}
+          <Text style={{ color: c.text, fontWeight: '700', marginTop: 6 }}>Araştırmalar</Text>
+          {TENDON_SOURCES.map((x) => <Text key={x.u} style={{ color: c.leaf, fontSize: 13, lineHeight: 22, textDecorationLine: 'underline' }} accessibilityRole="link" onPress={() => Linking.openURL(x.u)}>{x.t}</Text>)}
         </>
       )}
     </Card>

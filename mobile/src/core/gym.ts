@@ -6,6 +6,7 @@
 // - Spiering 2021 (PubMed 33629972): şiddet korunursa haftada 1 seans, hareket başına 1 set kası ve kuvveti korur → bacak koruma.
 // - Garthe 2011 (PubMed 21558571): haftada ~%0,7 kilo kaybı + kuvvet antrenmanı yağsız kütleyi en iyi koruyan tempo.
 import { Data, addDays, daysBetween, keyToDate, todayKey } from './model';
+import { TX, holdText } from './tendon';
 import type { Exercise, WorkoutDay } from './workout';
 
 export type GymSession = 'A' | 'B' | 'C';
@@ -19,7 +20,7 @@ export interface LiftSpec { lo: number; hi: number; step: number; /** kg = eklen
 const DEFAULT_DAYS = [0, 3, 5]; // Pazartesi, Perşembe, Cumartesi
 export const SESSION_LABEL: Record<GymSession, string> = { A: 'A · Göğüs ve sırt', B: 'B · Omuz ve sırt', C: 'C · Üst vücut hacim' };
 
-type Alt = { n: string; tip: string; lift?: LiftSpec };
+type Alt = NonNullable<Exercise['alt']>[number];
 const ex = (n: string, s: number, lo: number, hi: number, rest: number, step: number, tip: string, alt: Alt[] = [], more: Partial<Exercise> = {}): Exercise =>
   ({ n, s, r: `${lo}–${hi}`, rest, kg: 0, tip, lift: { lo, hi, step }, alt, ...more });
 const warm = (r: string, tip: string): Exercise => ({ n: 'Genel ısınma', s: 1, r, rest: 0, kg: 0, met: 4, tip });
@@ -28,9 +29,9 @@ const incline = (min: number, tip: string): Exercise => ({ n: 'Eğimli yürüyü
 export const GYM_SESSIONS: Record<GymSession, WorkoutDay> = {
   A: {
     k: 'A', name: 'Salon A · Göğüs ve sırt', focus: 'Göğüs · Sırt · Yan omuz',
-    intro: 'Haftanın en ağır üst vücut günü. Bacak yok; ertesi gün basketbol varsa bacakların dinç kalır.',
+    intro: 'Haftanın en ağır üst vücut günü. Bacak, Aşil ve diz çalışması yok; ertesi gün basketbol varsa bacakların dinç kalır.',
     blocks: [
-      { t: 'Isınma', ex: [warm('7 dk', '5 dk bisiklet ya da kürek, sonra 10 kol çevirme ve 10 boş bar hareketi. İlk iki harekette çalışma setinden önce 2 hafif ısınma seti yap: ağırlığın %50’siyle 8, %75’iyle 4 tekrar.')] },
+      { t: 'Isınma', ex: [warm('7 dk', '5 dk bisiklet ya da kürek, sonra 10 kol çevirme ve 10 boş bar hareketi. İlk iki harekette çalışma setinden önce 2 hafif ısınma seti yap: ağırlığın %50’siyle 8, %75’iyle 4 tekrar.'), TX.rotasyon] },
       { t: 'Ana hareketler', ex: [
         ex('Bench Press', 3, 6, 8, 150, 2.5, 'Kürek kemiklerini geri ve aşağı topla, ayaklar yerde. Barı meme hizasına 2 sn’de indir, dokun, it. Dirsekler gövdeye ~45–60°. Emniyet kolları ya da bir yardımcı olmadan tükenişe gitme.', [
           { n: 'Dambıl Bench Press', tip: 'Dambıllar göğüs hizasında başlar, yukarıda birbirine yaklaşır. İnişi 2 sn tut.', lift: { lo: 8, hi: 10, step: 2 } },
@@ -42,74 +43,80 @@ export const GYM_SESSIONS: Record<GymSession, WorkoutDay> = {
         ex('Eğimli Dambıl Press', 3, 8, 10, 90, 2, 'Sehpa 30°. Üst göğüs çalışır; gövdeyi daha dolgun ve dik gösterir. Dambılları 2 sn’de indir.', [
           { n: 'Eğimli Makine Press', tip: 'Sırt dayalı, omuzlar aşağıda. Tam uzan, kilitleme.', lift: { lo: 8, hi: 10, step: 5 } }]),
         ex('Lat Pulldown', 3, 8, 10, 90, 5, 'Omuz genişliğinden biraz geniş tut. Barı köprücük kemiğine çek, göğsü yukarı ver. Enseye çekme.', [
-          { n: 'Barfiks', tip: 'Gerekirse destekli makinede. Askıdan başla, çene barı geçsin. Kilo kutusuna yalnızca eklediğin ağırlığı yaz (yoksa 0).', lift: { lo: 5, hi: 10, step: 2.5, bw: true } }]),
-        ex('Yana Açış', 3, 12, 15, 60, 1, 'Dirsek hafif bükük, omuz hizasına kadar. Trapezi sıkma, sallanma. Geniş omuz beli daha ince gösterir.', [
+          { n: 'Barfiks', tip: 'Gerekirse destekli makinede. Askıdan başla, çene barı geçsin. Kilo kutusuna yalnızca eklediğin ağırlığı yaz (yoksa 0).', lift: { lo: 5, hi: 10, step: 2.5, bw: true } },
+          { n: 'Düz Kol Kablo Pullover', tip: 'Kollar düz ve sabit; halatı ya da barı yukarıdan uyluğuna indir. Kol yorulmadan yalnızca kanat çalışır.', lift: { lo: 10, hi: 12, step: 2.5 } }]),
+        ex('Yana Açış', 3, 12, 15, 45, 1, 'Göğsünü eğimli sehpaya daya, sallanamazsın. Dirsek hafif bükük; kolları tam yana değil 30° öne, omuz hizasına kadar kaldır. Geniş omuz beli daha ince gösterir.', [
           { n: 'Kablo Yana Açış', tip: 'Kablo arkandan geçsin, tek kol çalış. Gerilim hareket boyunca sürer.', lift: { lo: 12, hi: 15, step: 2.5 } }])] },
       { t: 'Karın ve bitiriş', ex: [
-        ex('Kablo Crunch', 3, 12, 15, 60, 5, 'Diz çök, halatı alnının yanında tut. Kalçadan değil, kaburgayı leğene yaklaştırarak bükül.', [
+        ex('Kablo Crunch', 3, 12, 15, 45, 5, 'Diz çök, halatı alnının yanında tut. Kalçadan değil, kaburgayı leğene yaklaştırarak bükül.', [
           { n: 'Dead Bug', tip: 'Bel yere yapışık; karşı kol ve bacağı yavaşça uzat. Kilo yazmana gerek yok.', lift: { lo: 10, hi: 12, step: 1, bw: true } }]),
         incline(10, 'Eğim %5–8, hız 4,5–5 km/s. Konuşabileceğin tempo; yarın basketbol varsa burada yorulma.')] },
     ],
   },
   B: {
-    k: 'B', name: 'Salon B · Omuz ve sırt', focus: 'Omuz · Sırt · Kol · Arka bacak koruma',
-    intro: 'Omuz ve sırt genişliği. Başta tek bir kalça hareketi var: bacağı büyütmek için değil, korumak için.',
+    k: 'B', name: 'Salon B · Omuz ve sırt', focus: 'Tendon · Omuz · Sırt · Kol',
+    intro: 'Aşil ve diz tendonu başta, dinçken. Sonra omuz ve sırt genişliği; bacak yalnızca korunuyor.',
     blocks: [
-      { t: 'Isınma', ex: [warm('7 dk', '5 dk bisiklet ya da yürüyüş, 10 kalça menteşesi (ağırlıksız), 10 bant ya da hafif kabloyla arka omuz açışı. RDL ve press için 2’şer hafif ısınma seti.')] },
+      { t: 'Isınma', ex: [warm('7 dk', '5 dk bisiklet ya da yürüyüş, 10 kalça menteşesi (ağırlıksız), 10 bant ya da hafif kabloyla arka omuz açışı. RDL ve press için 2’şer hafif ısınma seti. Tendon itişlerinden önce her bacakla yarım güçte 2–3 deneme itişi yap.')] },
       { t: 'Arka bacak koruma', ex: [
-        ex('Romanian Deadlift', 2, 8, 10, 150, 5, 'Diz hafif bükük sabit, kalçayı geriye it; bar bacağa sürtünerek dizin az altına insin. Bel düz. Bacağı büyütmemek için 2 set yeter, 3 tekrar yedek bırak.', [
+        ex('Romanian Deadlift', 2, 8, 10, 120, 5, 'Diz hafif bükük sabit, kalçayı geriye it; bar bacağa sürtünerek 3 sn’de dizin az altına insin, 1 sn dur, kalk. Bel düz. Bacağı büyütmemek için 2 set yeter, 3 tekrar yedek bırak.', [
           { n: 'Oturarak Leg Curl', tip: 'Topukları altına çek, 2 sn’de bırak. Belin yorgunsa bunu seç.', lift: { lo: 10, hi: 12, step: 5 } },
-          { n: 'Hip Thrust', tip: 'Üst sırt sehpada, çene göğse yakın. Tepede kalçayı 1 sn sık.', lift: { lo: 10, hi: 12, step: 5 } }])] },
+          { n: 'Hip Thrust', tip: 'Üst sırt sehpada, çene göğse yakın. Tepede kalçayı 1 sn sık.', lift: { lo: 10, hi: 12, step: 5 } }], { tempo: [3, 1, 1] })] },
       { t: 'Ana hareketler', ex: [
-        ex('Dambıl Omuz Press', 3, 6, 8, 120, 2, 'Sehpa neredeyse dik, sırt dayalı. Dirsekler hafif önde. Kulak hizasına indir, yukarıda kilitleme.', [
+        ex('Dambıl Omuz Press', 3, 6, 8, 120, 2, 'Sehpa neredeyse dik, sırt dayalı. Avuçlar birbirine baksın, dirsekler hafif önde: omza en rahat açı bu. Kulak hizasına indir, yukarıda kilitleme.', [
           { n: 'Overhead Press', tip: 'Ayakta, karın ve kalça sıkı. Bar yüzün önünden yukarı; beli geriye büzme.', lift: { lo: 6, hi: 8, step: 2.5 } },
           { n: 'Makine Omuz Press', tip: 'Tutamaklar çene hizasında başlasın. Sırt dayalı kalsın.', lift: { lo: 8, hi: 10, step: 5 } }]),
-        ex('Nötr Tutuş Lat Pulldown', 3, 8, 10, 120, 5, 'Avuçlar birbirine bakar. Dirsekleri cebine doğru çek, yukarıda kanadı tam uzat.', [
+        ex('Nötr Tutuş Lat Pulldown', 3, 8, 10, 90, 5, 'Avuçlar birbirine bakar. Dirsekleri cebine doğru çek, yukarıda kanadı tam uzat.', [
           { n: 'Nötr Tutuş Barfiks', tip: 'Gerekirse destekli. Kilo kutusuna yalnızca eklediğin ağırlığı yaz (yoksa 0).', lift: { lo: 5, hi: 10, step: 2.5, bw: true } }]),
         ex('Oturarak Kablo Row (geniş)', 2, 10, 12, 90, 5, 'Geniş tutuş, dirsekler 45–60° açık. Kürek kemiklerini birleştir. Üst sırt ve duruş için.', [
-          { n: 'Makine Row', tip: 'Göğüs dayalı, omuzlar aşağı. Tepede 1 sn bekle.', lift: { lo: 10, hi: 12, step: 5 } }])] },
+          { n: 'Makine Row', tip: 'Göğüs dayalı, omuzlar aşağı. Tepede 1 sn bekle.', lift: { lo: 10, hi: 12, step: 5 } },
+          { n: 'Kelso Shrug', tip: 'Göğsün eğimli sehpada, kollar düz. Dirseğini bükmeden yalnızca kürek kemiklerini geriye sık, 1 sn tut. Orta trapez ve duruş için.', lift: { lo: 10, hi: 12, step: 2 } }])] },
       { t: 'Yan omuz', ex: [
-        ex('Kablo Yana Açış (tek kol)', 3, 12, 15, 45, 2.5, 'Kol başına set. Kablo bileğin hizasında; omuz yüksekliğine kadar, yavaş indir.', [
+        ex('Kablo Yana Açış (tek kol)', 2, 12, 15, 45, 2.5, 'Kol başına set. Kablo bileğin hizasında; omuz yüksekliğine kadar, yavaş indir.', [
           { n: 'Dambıl Yana Açış', tip: 'Dirsek hafif bükük, sallanmadan omuz hizasına.', lift: { lo: 12, hi: 15, step: 1 } }])] },
       { t: 'Süperset · art arda yap', ex: [
         ex('Eğimli Dambıl Curl', 2, 10, 12, 30, 1, 'Sehpa 50–60°, kollar arkada asılı başlar. Dirsek sabit, 3 sn’de indir. Ardından dinlenmeden pushdown’a geç.', [
           { n: 'Kablo Curl', tip: 'Dirsekler gövdeye yapışık; kablo altta da gerilimi korur.', lift: { lo: 10, hi: 12, step: 2.5 } }]),
         ex('Triceps Pushdown', 2, 10, 12, 60, 2.5, 'Halat ya da düz bar. Dirsekler yanda sabit; aşağıda tam aç, 1 sn sık.', [
-          { n: 'Dar Tutuş Şınav', tip: 'Eller omuzdan dar. Kilo kutusuna 0 yaz.', lift: { lo: 8, hi: 15, step: 2.5, bw: true } }])] },
+          { n: 'Dar Tutuş Şınav', tip: 'Eller omuzdan dar. Kilo kutusuna 0 yaz.', lift: { lo: 8, hi: 15, step: 2.5, bw: true } },
+          { n: 'JM Press', tip: 'Dar tutuş, barı çenene doğru indir; dirsekler önde kalsın, sonra it. Hafif başla: dirseğe çok yük bindirir.', lift: { lo: 8, hi: 10, step: 2.5 } }]), TX.dirsek] },
       { t: 'Karın ve bitiriş', ex: [
         ex('Asılı Diz Çekme', 2, 8, 12, 60, 2.5, 'Sallanmadan, dizleri göğse çekerken leğeni yukarı kıvır. Kilo kutusu: ek ağırlık yoksa 0.', [
           { n: 'Ters Crunch', tip: 'Sehpada ya da yerde; kalçayı yerden kaldır, yavaş indir.', lift: { lo: 10, hi: 15, step: 1, bw: true } }], { lift: { lo: 8, hi: 12, step: 2.5, bw: true } }),
-        incline(15, 'Eğim %8–10, hız 5–5,5 km/s. Nefesin hızlansın ama cümle kurabil. Tutamaklara asılma.')] },
+        incline(8, 'Eğim %8–10, hız 5–5,5 km/s. Nefesin hızlansın ama cümle kurabil. Tutamaklara asılma.')] },
+      { t: 'Tendon · Aşil ve diz', pos: 0.5, dose: true, ex: [TX.asil, TX.diz] },
     ],
   },
   C: {
-    k: 'C', name: 'Salon C · Üst vücut hacim', focus: 'Göğüs · Sırt · Arka omuz · Kol · Ön bacak koruma',
-    intro: 'Orta ağırlık, kontrollü tekrar. Ön bacak 2 setle korunur; geri kalanı üst vücut ve kol.',
+    k: 'C', name: 'Salon C · Üst vücut hacim', focus: 'Tendon · Göğüs · Sırt · Arka omuz · Kol',
+    intro: 'Aşil ve diz tendonunun haftadaki ikinci günü. Ardından orta ağırlıkta, kontrollü üst vücut ve kol.',
     blocks: [
-      { t: 'Isınma', ex: [warm('7 dk', '5 dk bisiklet, 10 ağırlıksız squat, 10 kol çevirme. Leg press ve göğüs press için 1–2 hafif ısınma seti.')] },
+      { t: 'Isınma', ex: [warm('7 dk', '5 dk bisiklet, 10 ağırlıksız squat, 10 kol çevirme. Leg press ve göğüs press için 1–2 hafif ısınma seti. Tendon itişlerinden önce her bacakla yarım güçte 2–3 deneme itişi yap.'), TX.cossack] },
       { t: 'Ön bacak koruma', ex: [
-        ex('Leg Press', 2, 10, 12, 120, 10, 'Ayaklar omuz genişliğinde, platformun ortasında. Kalça minderden kalkmadan indiğin kadar in. 2 set ve 3 tekrar yedek: amaç koruma.', [
-          { n: 'Goblet Squat', tip: 'Dambıl göğüste. Kalça ve diz birlikte bükülsün, topuk yerde.', lift: { lo: 10, hi: 12, step: 2 } },
-          { n: 'Leg Extension', tip: 'Dizini zorlamayan açıda, 2 sn’de indir.', lift: { lo: 12, hi: 15, step: 5 } }])] },
+        ex('Leg Press', 2, 6, 8, 120, 10, 'Ayaklar omuz genişliğinde, platformun ortasında. 3 sn’de in, diz 90°’deyken 3 sn bekle, 3 sn’de it. Kalçan minderden kalkmasın. 3 tekrar yedek bırak: amaç diz tendonu ve koruma, büyütmek değil.', [
+          { n: 'Goblet Squat', tip: 'Dambıl göğüste, topuk yerde. 3 sn’de in, dipte 3 sn bekle, 3 sn’de kalk.', lift: { lo: 8, hi: 10, step: 2 } },
+          { n: 'Leg Extension', tip: 'Dizini zorlamayan açıda. 3 sn’de kaldır, 3 sn tut, 3 sn’de indir.', lift: { lo: 8, hi: 10, step: 5 } }], { tempo: [3, 3, 3], tendon: 'diz' })] },
       { t: 'Göğüs ve sırt', ex: [
         ex('Düz Dambıl Press', 3, 8, 12, 120, 2, 'Bench Press’ten hafif, açıklığı daha geniş. Dambılı göğüs hizasında 1 sn durdur.', [
           { n: 'Makine Göğüs Press (C)', tip: 'Oturağı tutamaklar göğüs ortasına gelecek şekilde ayarla.', lift: { lo: 8, hi: 12, step: 5 } },
           { n: 'Dips', tip: 'Hafif öne eğil, üst kol yere paralel olunca dur. Omzun ağrıyorsa yapma. Kilo: ek ağırlık yoksa 0.', lift: { lo: 6, hi: 12, step: 2.5, bw: true } }]),
         ex('Tek Kol Dambıl Row', 3, 10, 12, 75, 2, 'Kol başına set. Bir el ve diz sehpada, bel düz. Dirseği kalçaya çek, gövdeyi döndürme.', [
           { n: 'Tek Kol Kablo Row', tip: 'Ayakta ya da oturarak; gövde sabit, kürek geri.', lift: { lo: 10, hi: 12, step: 2.5 } }]),
-        ex('Kablo Fly', 2, 12, 15, 60, 2.5, 'Kollar hafif bükük, geniş bir kucaklama gibi kapat. Açılışta göğsün gerildiğini hisset.', [
-          { n: 'Pec Deck', tip: 'Dirsekler omuz hizasının az altında. Yavaş aç.', lift: { lo: 12, hi: 15, step: 5 } }])] },
+        ex('Pec Deck', 2, 12, 15, 60, 5, 'Sırtın dayalı, dirsekler omuz hizasının az altında. Yavaş aç, göğsün gerilsin, sonra kapat. Makine dengeyi üstlendiği için bütün iş göğüste kalır.', [
+          { n: 'Kablo Fly', tip: 'Kollar hafif bükük, geniş bir kucaklama gibi kapat. Açılışta göğsün gerildiğini hisset.', lift: { lo: 12, hi: 15, step: 2.5 } }])] },
       { t: 'Omuz', ex: [
-        ex('Face Pull', 3, 12, 15, 60, 2.5, 'Kablo yüz hizasında. Halatı alnına çekerken elleri geriye döndür. Arka omuz ve duruş için.', [
-          { n: 'Ters Pec Deck', tip: 'Göğüs dayalı, kolları yana aç. Trapezle çekme.', lift: { lo: 12, hi: 15, step: 5 } }]),
-        ex('Yana Açış (hafif)', 2, 15, 20, 45, 1, 'A günündekinden hafif, tekrar yüksek. Son tekrarlar yansın ama form bozulmasın.')] },
+        ex('Ters Pec Deck', 3, 12, 15, 60, 5, 'Göğsün dayalı ve hiç kalkmasın. Kolları yana aç, kürekleri sıkıştırma; iş arka omuzda kalsın. Duruş ve omuz dengesi için.', [
+          { n: 'Face Pull', tip: 'Kablo yüz hizasında. Halatı alnına çekerken elleri geriye döndür.', lift: { lo: 12, hi: 15, step: 2.5 } }]),
+        TX.yana] },
       { t: 'Süperset · art arda yap', ex: [
-        ex('Dambıl Hammer Curl', 2, 10, 12, 30, 1, 'Avuçlar birbirine bakar. Kolu kalınlaştıran alt pazıyı ve ön kolu çalıştırır.', [
-          { n: 'Halat Curl', tip: 'Kabloda halatla, dirsek sabit.', lift: { lo: 10, hi: 12, step: 2.5 } }]),
+        ex('Scott Curl', 2, 10, 12, 30, 2.5, 'Koltuk altın sehpaya otursun, üst kolun kalkmasın. 3 sn’de indir, dipte dirseği kilitleme. Yavaş iniş pazıyı dirseğe bağlayan tendonu da çalıştırır.', [
+          { n: 'Dambıl Hammer Curl', tip: 'Avuçlar birbirine bakar. Kolu kalınlaştıran alt pazıyı ve ön kolu çalıştırır.', lift: { lo: 10, hi: 12, step: 1 } },
+          { n: 'Ters Tutuş Curl', tip: 'Avuçlar aşağı baksın, hafif ağırlık. Ön kolun üstünü ve dirseğin dış tendonunu güçlendirir.', lift: { lo: 10, hi: 12, step: 2.5 } }], { tempo: [3, 0, 1], tendon: 'dirsek' }),
         ex('Baş Üstü Kablo Triceps', 2, 10, 12, 60, 2.5, 'Sırtın kabloya dönük, dirsekler önde sabit. Başın arkasında tam ger, sonra aç.', [
           { n: 'Dambıl Baş Üstü Triceps', tip: 'Tek dambılı iki elle tut, dirsekler açılmasın.', lift: { lo: 10, hi: 12, step: 1 } }])] },
       { t: 'Bitiriş', ex: [
-        incline(20, 'Eğim %8–10, hız 5–5,5 km/s. Haftanın en uzun kardiyosu; bacağı büyütmez, kalori harcatır.')] },
+        incline(10, 'Eğim %8–10, hız 5–5,5 km/s. Bacağı büyütmez, kalori harcatır. Vaktin varsa 20 dakikaya çıkar.')] },
+      { t: 'Tendon · Aşil ve diz', pos: 0.5, dose: true, ex: [TX.asil, TX.diz] },
     ],
   },
 };
@@ -117,10 +124,10 @@ export const GYM_SESSIONS: Record<GymSession, WorkoutDay> = {
 /** Salonsuz günlerin içeriği: adım ve hareketlilik */
 export const GYM_LIGHT: WorkoutDay = {
   k: 'L', name: 'Yürüyüş günü', focus: 'Adım · Toparlanma', light: true,
-  intro: 'Salon yok. Günü 8–10 bin adımla kapat; yağ kaybını hızlandırır, toparlanmayı bozmaz.',
+  intro: 'Salon yok. Günü 8–10 bin adımla kapat, sonra yerde 7 dakikalık kalça çalışması: duruş ve bel için.',
   blocks: [{ t: 'Hareket', ex: [
     { n: 'Tempolu Yürüyüş', s: 1, r: '35 dk', rest: 0, kg: 0, met: 4.3, tip: 'Tek seferde ya da ikiye bölerek. Konuşabileceğin tempoda.' },
-    { n: 'Kalça ve omuz açma', s: 1, r: '5 dk', rest: 0, kg: 0, met: 2.5, tip: '90/90 kalça geçişi, kedi-deve ve duvarda omuz kaydırma: her birinden 8 tekrar.' }] }],
+    TX.havlu, TX.kalca] }],
 };
 export const GYM_REST: WorkoutDay = {
   k: 'PAZ', name: 'Tam Dinlenme', focus: 'Toparlanma', rest: true,
@@ -146,15 +153,24 @@ export const GYM_MUSCLES: Record<string, Record<string, number>> = {
   'Leg Press': { quads: 1, glutes: 0.5, adductors: 0.25 },
   'Düz Dambıl Press': { chest: 1, triceps: 0.5, shoulders: 0.5 },
   'Tek Kol Dambıl Row': { upperback: 1, biceps: 0.5, forearms: 0.5 },
-  'Kablo Fly': { chest: 1 },
-  'Face Pull': { shoulders: 0.5, upperback: 0.5, traps: 0.5 },
-  'Yana Açış (hafif)': { shoulders: 1 },
-  'Dambıl Hammer Curl': { biceps: 1, forearms: 0.5 },
+  'Pec Deck': { chest: 1 },
+  'Ters Pec Deck': { shoulders: 0.5, upperback: 0.5, traps: 0.5 },
+  'Scott Curl': { biceps: 1, forearms: 0.5 },
   'Baş Üstü Kablo Triceps': { triceps: 1 },
+  // Kısa itiş ve beklemeler: kuvvet ve tendon için; kas uyarısı normal setin küçük bir parçası
+  'Aşil İtişi': { calves: 0.2 },
+  'Diz Tendonu İtişi': { quads: 0.2 },
+  'Topuk Yukarıda Duvar Oturuşu': { quads: 0.25, calves: 0.25 },
+  'Tek Bacak Baldır Bekleme': { calves: 0.25 },
+  'Cossack Bekleme': { adductors: 0.25 },
+  'Dirsek Tendonu Bekleme': { biceps: 0.5, triceps: 0.5, forearms: 0.5 },
+  'Yana Açış Bekleme': { shoulders: 0.5 },
+  'Dış Rotasyon Bekleme': { shoulders: 0.25 },
+  '90/90 Kalça Kaldırma': { glutes: 0.25, abs: 0.25, hamstrings: 0.1 },
 };
 /** Basketbol öncesi/sonrası düzenlemede kullanılan sınıflar */
 export const GYM_LEGS = ['Romanian Deadlift', 'Leg Press'];
-export const GYM_ARMS = ['Triceps Pushdown', 'Baş Üstü Kablo Triceps', 'Eğimli Dambıl Curl', 'Dambıl Hammer Curl'];
+export const GYM_ARMS = ['Triceps Pushdown', 'Baş Üstü Kablo Triceps', 'Eğimli Dambıl Curl', 'Scott Curl'];
 
 /** Salon hareketlerinin video araması (Ağırsağlam ve benzeri Türkçe anlatımlar) */
 export const gymVideoQuery = (n: string): string | null => {
@@ -181,7 +197,7 @@ export function gymPhase(data: Pick<Data, 'gymStart'>, key: string): GymPhase {
 }
 
 /** Kısa sürümde (iş çıkışı, az vakit) atlanan hareketler; ana hareketler ve set sayıları kalır */
-export const GYM_SHORT_SKIP = new Set(['Kablo Crunch', 'Eğimli yürüyüş', 'Oturarak Kablo Row (geniş)', 'Asılı Diz Çekme', 'Kablo Fly', 'Yana Açış (hafif)']);
+export const GYM_SHORT_SKIP = new Set(['Kablo Crunch', 'Eğimli yürüyüş', 'Oturarak Kablo Row (geniş)', 'Asılı Diz Çekme', 'Pec Deck', 'Yana Açış Bekleme', 'Cossack Bekleme', 'Dirsek Tendonu Bekleme']);
 /** Ofis günü mü: o gün için seçilen öğle yeri, yoksa haftalık ofis günleri (hafta içi dışarıda yemek de ofis sayılır) */
 export function isOfficeDay(data: Pick<Data, 'plan'>, key: string): boolean {
   const wd = (keyToDate(key).getDay() + 6) % 7;
@@ -320,7 +336,12 @@ export function applySwaps(data: Pick<Data, 'gymSwap'>, day: WorkoutDay): Workou
   if (!day.blocks || !data.gymSwap) return day;
   return { ...day, blocks: day.blocks.map((b) => ({ ...b, ex: b.ex.map((x) => {
     const a = x.alt?.find((o) => o.n === data.gymSwap![x.n]);
-    return a ? { ...x, base: x.n, n: a.n, tip: a.tip, lift: a.lift ?? x.lift, r: a.lift ? `${a.lift.lo}–${a.lift.hi}` : x.r } : x;
+    if (!a) return x;
+    const lift = a.lift ?? (a.hold ? undefined : x.lift);
+    return {
+      ...x, base: x.n, n: a.n, tip: a.tip, lift, met: lift ? undefined : x.met, hold: a.hold, tempo: a.hold ? undefined : a.tempo ?? x.tempo,
+      r: a.hold ? holdText(a.hold) : lift ? `${lift.lo}–${lift.hi}` : x.r, s: Math.min(x.s, a.s ?? x.s), rest: a.rest ?? x.rest,
+    };
   }) })) };
 }
 /** Takip edilen hareketlerde ilk kayıttan bugüne değişim (kuvvet korunuyor mu) */
@@ -342,8 +363,8 @@ export const GYM_NOTES = [
 ];
 export const GYM_WHY = [
   'Kas başına haftada yaklaşık 10–20 set: göğüs, sırt, omuz. ACSM’nin 2026 kılavuzu kas için haftada en az 10 set öneriyor; tükenişe gitmek şart değil.',
-  'Bacak haftada 4 set: ağırlık korunursa bu kadarı kası ve kuvveti tutar, büyütmez. Bacağın incelmesi toplam yağ kaybıyla olur; bölgesel yakım yok.',
-  'Basketbolun önündeki seansta bacak yok. Bacaklı seanslar Perşembe ve Cumartesi.',
+  'Bacak haftada 4 ağır set: ağırlık korunursa bu kadarı kası ve kuvveti tutar, büyütmez. Bacağın incelmesi toplam yağ kaybıyla olur; bölgesel yakım yok.',
+  'Basketbolun önündeki seansta bacak, Aşil ve diz çalışması yok. Bunlar Perşembe ve Cumartesi.',
   'Ağırsağlam’ın açık ilkeleri: az sayıda temel hareket, düzenli artış, takılınca hafif geri adım. Hareket seçimi ve gün düzeni sana göre kuruldu; kanalın hazır programı değildir.',
   'Yağ kaybını kalori açığı sağlar; kardiyo kısa ve düşük darbeli tutuldu ki kuvvetin ve basketbolun bozulmasın.',
 ];

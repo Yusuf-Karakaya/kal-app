@@ -108,11 +108,13 @@ function gymHeadHtml() {
   return `<div class="card gy-phase"><div class="card-head"><h2>${before ? 'Isınma günleri' : `${ph.week}. hafta: ${esc(lowerTr(ph.name))}`}</h2><span class="muted">${before ? `1. hafta ${K.keyToDate(data.gymStart).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}` : ph.week <= K.GYM_WEEKS ? `${ph.week}/${K.GYM_WEEKS}` : ''}</span></div>
     ${before ? '' : `<div class="gy-weeks" aria-hidden="true">${Array.from({ length: K.GYM_WEEKS }, (_, i) => `<i class="${i + 1 < ph.week ? 'past' : i + 1 === ph.week ? 'now' : ''}"></i>`).join('')}</div>`}
     <p>${esc(ph.text)} <b>${esc(ph.rir)}.</b></p>
+    ${tendonWeekHtml()}
     <details><summary>Salon günleri ve program</summary>
       <div class="gy-days" role="group" aria-label="Salon günleri">${DAY_SHORT.map((n, i) => `<button type="button" data-gday="${i}" class="${days.includes(i) ? 'on' : ''}" aria-pressed="${days.includes(i)}">${n}</button>`).join('')}</div>
       <p class="hint">Haftada 2–4 gün seç. Arada en az bir gün boşluk bırak; basketbolun ertesi günü yerine bir sonraki gün daha iyi.</p>
       <h3 class="pl-h">Neden böyle</h3><ul class="pl-rules">${K.GYM_WHY.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       <button type="button" class="btn ghost small" id="gyRestart">Programı 1. haftadan başlat</button></details>
+    ${tendonWhyHtml()}
     ${top.length ? `<details><summary>Kuvvetin nasıl gidiyor</summary><ul class="pl-items">${top.map((x) => `<li><span>${esc(x.n)}</span><b>${fmt2(x.from.kg)}×${x.from.r} → ${fmt2(x.to.kg)}×${x.to.r} (${x.pct > 0 ? '+' : ''}${x.pct}%)</b></li>`).join('')}</ul></details>` : ''}</div>`;
 }
 const fmt2 = (x) => (Math.round(x * 100) / 100).toLocaleString('tr-TR');

@@ -1336,6 +1336,140 @@ import { GYM_SESSIONS, GYM_MUSCLES, EASY_DISHES, EASY_FIXED, PLAN_FOODS as PF2, 
 }
 
 
+/* ---------- tendon çalışması ---------- */
+import { CLIPS, HOLD_WORD, TENDON_LEGS, TX, blockOrder, exMeta, holdAt, holdCount, holdPlan, holdSeconds, holdSide, nextHold, holdSteps, holdText, tendonDose, tendonWeek, workMinutes, programFor as tpf, toggleActivity as tAct, toggleSet as tSet, type Data as TData } from './index';
+{
+  // Bugünden bağımsız olsun diye uzak bir Pazartesi
+  const mon = '2031-01-06', day = (i: number) => addDays(mon, i);
+  const gym = (): TData => startGym({ ...structuredClone(DEFAULT_DATA), profile: { ...DEFAULT_DATA.profile, sex: 'm', age: 30, height: 180, weight: 90 } } as TData, mon);
+  const on = (d: TData, k: string) => tpf(k, d).blocks!.flatMap((b) => b.ex.filter((x) => !x.skip));
+  const legs = (d: TData, k: string) => on(d, k).filter((x) => TENDON_LEGS.has(x.n)).map((x) => x.n);
+  const sets = (d: TData, k: string, n: string) => on(d, k).find((x) => x.n === n)?.s;
+
+  test('tendon: itişte bacak her seferinde değişir, beklemede bir taraf bitince öbürüne geçer', () => {
+    const push = holdSteps(TX.asil.hold!);
+    assert.deepEqual(push.filter((x) => x.kind === 'on').map((x) => x.side).slice(0, 4), ['sol', 'sağ', 'sol', 'sağ']);
+    assert.equal(push.filter((x) => x.kind === 'on').length, 12);
+    assert.deepEqual(push.slice(0, 2).map((x) => [x.kind, x.side]), [['on', 'sol'], ['off', 'sağ']]); // ara, sıradaki tarafı söyler
+    assert.equal(holdSeconds(TX.asil.hold!), 12 * 3 + 11 * 3);
+    assert.equal(holdText(TX.asil.hold!), 'bacak başına 6 × 3 sn');
+    assert.equal(holdText(TX.dirsek.hold!), 'pazı 30 sn + triseps 30 sn');
+    assert.equal(holdText(TX.yana.hold!), '30 sn');
+    assert.equal(holdSeconds(TX.havlu.hold!), 65);
+  });
+  test('tendon: zamanlayıcı yalnızca kalan setleri yürütür ve biten seti bildirir', () => {
+    const x = { ...TX.yana, s: 3, rest: 45 };
+    const plan = holdPlan(x, [true], 10);
+    assert.deepEqual(plan.map((p) => [p.kind, p.sec, p.set, p.at]), [['prep', 10, 1, 0], ['on', 30, 1, 10], ['rest', 45, 2, 40], ['on', 30, 2, 85]]);
+    assert.deepEqual([holdAt(plan, 0).left, holdAt(plan, 9.5).left, holdAt(plan, 10).phase.kind], [10, 1, 'on']);
+    assert.deepEqual([holdAt(plan, 39.9).finished, holdAt(plan, 40).finished], [[], [1]]);
+    const end = holdAt(plan, 115);
+    assert.deepEqual([end.over, end.left, end.finished], [true, 0, [1, 2]]);
+    assert.equal(holdPlan(x, [true, true, true]).filter((p) => p.kind === 'on').length, 3); // hepsi bittiyse baştan
+    assert.deepEqual(holdPlan({ s: 2, rest: 30 }), []);
+  });
+  test('tendon: doz haftaya göre artar; tam dozda Aşil için bacak başına haftada 180 sn', () => {
+    const d = gym(), B = (w: number) => day((w - 1) * 7 + 3), C = (w: number) => day((w - 1) * 7 + 5);
+    assert.deepEqual([1, 2, 3, 5, 6, 12, 13].map((w) => sets(d, B(w), 'Aşil İtişi')), [3, 4, 5, 3, 5, 5, 3]);
+    assert.deepEqual([1, 2, 3, 5].map((w) => sets(d, C(w), 'Diz Tendonu İtişi')), [3, 3, 3, 3]);
+    const per = TX.asil.hold!.on * TX.asil.hold!.reps!;
+    assert.equal(per * (sets(d, B(3), 'Aşil İtişi')! + sets(d, C(3), 'Aşil İtişi')!), 180);
+    assert.ok(tpf(B(1), d).blocks!.find((b) => b.dose)!.note!.includes('7 güçle'));
+    assert.ok(tendonDose(3, false).text.includes('9 güçle'));
+    assert.deepEqual(tendonWeek(d, B(3)).map((t) => [t.id, t.done, t.total]), [['asil', 0, 10], ['diz', 0, 8], ['dirsek', 0, 4], ['omuz', 0, 4]]);
+  });
+  test('tendon: set anahtarları eski yerinde, yeni blok ısınmanın hemen ardından görünür', () => {
+    assert.deepEqual(['gA1-0', 'gB1-0', 'gB4-1', 'gC1-0'].map((k) => resolveExercise(mon, k)?.n), ['Bench Press', 'Romanian Deadlift', 'Triceps Pushdown', 'Leg Press']);
+    assert.deepEqual(['gA0-1', 'gB6-0', 'gB4-2', 'gC6-1', 'gL0-2', 'hB2-1', 'hC3-0'].map((k) => resolveExercise(mon, k)?.n),
+      ['Dış Rotasyon Bekleme', 'Aşil İtişi', 'Dirsek Tendonu Bekleme', 'Diz Tendonu İtişi', '90/90 Kalça Kaldırma', 'Tek Bacak Baldır Bekleme', 'Topuk Yukarıda Duvar Oturuşu']);
+    assert.deepEqual(blockOrder(tpf(day(3), gym())), [0, 6, 1, 2, 3, 4, 5]);
+    assert.deepEqual(blockOrder(tpf(day(1), gym())), [1, 0]); // basketbol ısınması başta
+  });
+  test('tendon: basketboldan önceki gün, o gün ve ertesi gün Aşil ve diz çalışması yok', () => {
+    let d = gym();
+    assert.deepEqual(legs(d, mon), []);
+    assert.deepEqual(legs(d, day(3)), ['Aşil İtişi', 'Diz Tendonu İtişi']);
+    assert.deepEqual(legs(d, day(5)), ['Cossack Bekleme', 'Aşil İtişi', 'Diz Tendonu İtişi']);
+    const early = setGymSlot(d, mon, 'B'); // bacaklı seans basketbolun önüne alınırsa
+    assert.ok(legs(early, mon).length === 0 && !on(early, mon).some((x) => ['Romanian Deadlift', 'Dirsek Tendonu Bekleme'].includes(x.n)));
+    assert.ok(tpf(mon, early).notes![0].includes('Aşil ve diz çalışması çıkarıldı'));
+    assert.ok(!/tendon/i.test(tpf(mon, early).focus) && tpf(mon, early).intro.includes('dinleniyor')); // açıklama da değişir
+    assert.ok(tpf(day(3), d).focus.startsWith('Tendon') && !tpf(day(3), d).intro.includes('dinleniyor'));
+    d = setGymSlot(gym(), day(2), 'B'); // basketbolun ertesi günü
+    assert.ok(legs(d, day(2)).length > 0);
+    d = tAct(d, day(1), aOn2(d, day(1))[0].id);
+    assert.deepEqual(legs(d, day(2)), []);
+    assert.ok(tpf(day(2), d).notes![0].includes('Aşil ve diz'));
+  });
+  test('tendon: art arda iki gün ağır Aşil/diz çalışması olmaz', () => {
+    const d = setGymSlot(setGymSlot(gym(), day(4), 'C'), day(5), 'off'); // Perşembe B, Cuma C
+    assert.ok(legs(d, day(3)).length > 0);
+    assert.deepEqual(legs(d, day(4)), []);
+    assert.ok(tpf(day(4), d).notes![0].includes('48 saat'));
+    assert.ok(on(d, day(4)).some((x) => x.n === 'Leg Press'));
+    // Geçmişte yalnızca gerçekten yapılan set sayılır
+    const old = setGymSlot(setGymSlot(setGymSlot(startGym(structuredClone(DEFAULT_DATA), '2027-01-04'), '2027-01-07', 'B'), '2027-01-08', 'C'), '2027-01-09', 'off');
+    assert.deepEqual(legs(tSet(old, '2027-01-07', 'gB6-0', 0), '2027-01-08'), []);
+  });
+  test('tendon: kısa sürüm ve süre sınırları; bekleme gerçek süresiyle sayılır', () => {
+    const d = gym();
+    for (const i of [3, 5]) {
+      const k = day(14 + i), full = dayMinutes(tpf(k, d)), s = setGymShort(d, k, true), short = dayMinutes(tpf(k, s));
+      assert.ok(full <= 75 && short <= 50 && short <= full - 20, `${full}/${short}`);
+      assert.deepEqual([sets(s, k, 'Aşil İtişi'), sets(s, k, 'Diz Tendonu İtişi')], [3, 2]);
+    }
+    assert.equal(workMinutes(TX.yana), 0.5);
+    assert.ok(workMinutes({ r: '6–8', tempo: [3, 3, 3] }) > 1);
+    assert.equal(exMeta({ s: 5, r: 'bacak başına 6 × 3 sn', hold: TX.asil.hold }), '5 set · bacak başına 6 × 3 sn');
+    assert.equal(exMeta({ s: 2, r: '6–8', tempo: [3, 3, 3] }), '2 × 6–8 · tempo 3-3-3');
+  });
+  test('tendon: sayacın ekrandaki sözleri doğru', () => {
+    const x = on(gym(), day(17)).find((e) => e.n === 'Aşil İtişi')!, h = x.hold!, plan = holdPlan(x, [true]);
+    const say = (i: number) => [HOLD_WORD(plan[i], h), holdSide(plan[i], h), holdCount(plan, plan[i], x.s)];
+    assert.deepEqual(say(0), ['Hazırlan', 'Sırada sol bacak', 'Set 2/5 · itiş 1/12']);
+    assert.deepEqual(say(1), ['İt', 'Sol bacak', 'Set 2/5 · itiş 1/12']);
+    assert.deepEqual(say(2), ['Bırak', 'Sırada sağ bacak', 'Set 2/5 · itiş 2/12']);
+    assert.deepEqual(say(3), ['İt', 'Sağ bacak', 'Set 2/5 · itiş 2/12']);
+    const rest = plan.findIndex((p) => p.kind === 'rest');
+    assert.deepEqual(say(rest), ['Dinlen', 'Sırada sol bacak', 'Set 3/5']);
+    const el = holdPlan(TX.dirsek, []);
+    assert.deepEqual([HOLD_WORD(el[1], TX.dirsek.hold!), holdSide(el[1], TX.dirsek.hold!), holdCount(el, el[1], 2)], ['Tut', 'Pazı', 'Set 1/2']);
+  });
+  test('tendon: bitince sıradaki bekleme hareketi gelir, araya kilolu hareket girince gelmez', () => {
+    const k = day(17);
+    assert.equal(nextHold(gym(), k, 'gB6-0')?.ek, 'gB6-1');
+    assert.equal(nextHold(gym(), k, 'gB6-1'), null);
+    let d = gym();
+    for (let i = 0; i < 3; i++) d = tSet(d, k, 'gB6-1', i);
+    assert.equal(nextHold(d, k, 'gB6-0'), null);
+  });
+  test('tendon: alternatif seçilince zamanlayıcı, kilo ve set sınırı doğru değişir', () => {
+    const k = day(17);
+    const calf = on(swapExercise(gym(), 'Aşil İtişi', 'Ayakta Calf Raise (yavaş)'), k).find((x) => x.base === 'Aşil İtişi')!;
+    assert.deepEqual([calf.hold, calf.s, calf.r, calf.tempo, calf.met, calf.lift?.step], [undefined, 3, '6–8', [3, 3, 1], undefined, 5]);
+    const stand = on(swapExercise(gym(), 'Aşil İtişi', 'Tek Bacak Baldır Bekleme'), k).find((x) => x.base === 'Aşil İtişi')!;
+    assert.deepEqual([stand.hold?.on, stand.s, stand.r, stand.lift], [30, 3, 'bacak başına 30 sn', undefined]);
+    const wall = on(swapExercise(gym(), 'Diz Tendonu İtişi', 'Topuk Yukarıda Duvar Oturuşu'), k).find((x) => x.base === 'Diz Tendonu İtişi')!;
+    assert.equal(wall.r, '40 sn');
+  });
+  test('tendon: her hareketin anlatımı ve videosu var; eklenmeden önceki günler değişmez', () => {
+    for (const x of Object.values(TX)) assert.ok(x.hold && x.tip.length > 40 && vurl(x.n), x.n);
+    for (const u of Object.values(CLIPS)) assert.ok(/^https:\/\/youtu\.be\/[\w-]{11}\?t=\d+$/.test(u), u);
+    const d = startGym(structuredClone(DEFAULT_DATA), '2026-12-28');
+    assert.equal(on(d, '2026-12-30').length, 2);
+    assert.equal(tpf('2026-12-31', d).blocks!.length, 6);
+    assert.equal(tpf('2027-01-07', d).blocks!.length, 7);
+  });
+  test('kolay menü: kalori hedefi düşünce de her gün hedefe yakın kalır', () => {
+    for (const cal of [1850, 1900, 1950, 2000, 2100]) {
+      let d = setMenu(gym(), 'easy', mon);
+      d = { ...d, goals: { ...d.goals, cal, p: 180 }, target: { start: mon, end: day(60), from: 90, to: 84, wish: 84 } } as TData;
+      for (let i = 0; i < 14; i++) { const t = pdt(d, day(i)).k, g = gOn(d, day(i)).cal; assert.ok(Math.abs(t - g) < g * 0.045, `${cal} ${i}: ${t} / ${g}`); }
+    }
+  });
+}
+
+
 /* ---------- takviyeler, widget işaretleri ---------- */
 import { SUPPLEMENTS, mySupps, planDayMeals as pdm3, planEaten as pe3, setSuppOn, suppNow, suppPlan, suppTaken as st3, takeSupps, applyWidgetLog as awl, lunchModeOf as lm3, activityDone as ad3, dayProgress as dp3, planDayTotal as pdt3, goalsOn as g3 } from './index';
 test('takviyeler: saatler, isteğe bağlılar, kreatin dinlenme gününde kahvaltıda', () => {

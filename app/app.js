@@ -751,12 +751,11 @@ function renderWorkout() {
   }
   const sets = (data.workouts && data.workouts[wkKey]) || {};
   const skipped = p.blocks.flatMap((b) => b.ex.filter((x) => x.skip).map((x) => x.n));
-  // Isınma gibi "önce" blokları başta göster (set anahtarları dizideki sırayla kalır)
-  const order = p.blocks.map((b, i) => i).sort((a, b) => (p.blocks[b].pre ? 1 : 0) - (p.blocks[a].pre ? 1 : 0));
-  order.forEach((bi) => {
+  // Ekran sırası dizi sırasından farklı olabilir (ısınma ve tendon başta); set anahtarları dizideki yerle kalır
+  K.blockOrder(p).forEach((bi) => {
     const b = p.blocks[bi];
     if (b.ex.every((x) => x.skip)) return;
-    h += `<div class="block-t">${esc(b.t)}</div><div class="ex-list">`;
+    h += `<div class="block-t">${esc(b.t)}</div>${b.note ? `<p class="hint block-n">${esc(b.note)}</p>` : ''}<div class="ex-list">`;
     b.ex.forEach((x, ei) => {
       if (x.skip) return;
       const ek = K.exKey(bi, ei, data, p);
@@ -764,12 +763,12 @@ function renderWorkout() {
       const all = arr.filter(Boolean).length === x.s;
       const vid = K.videoUrl(x.n);
       h += `<article class="ex${all ? ' complete' : ''}"><div class="ex-head"><div><h4>${esc(x.n)}</h4>
-          <div class="meta"><b>${x.s === 1 && x.r.includes('dk') ? esc(x.r) : `${x.s} × ${esc(x.r)}`}</b>${x.rest ? ` · ${x.rest} sn dinlenme` : ''}</div></div>
+          <div class="meta"><b>${esc(K.exMeta(x))}</b>${x.rest ? ` · ${x.rest} sn dinlenme` : ''}</div></div>
           <div class="ex-acts">${vid ? `<a class="mini-btn vid" href="${vid}" target="_blank" rel="noopener">▶ Video</a>` : ''}<button type="button" class="mini-btn" data-tip="${ek}" aria-expanded="false">Form</button></div></div>
           <div class="tip" id="tip-${ek}" hidden>${esc(x.tip)}${altHtml(x)}</div>
           ${x.lift ? liftHtml(x, ek) : ''}
-          <div class="sets">${Array.from({ length: x.s }, (_, si) => `<button type="button" class="set${arr[si] ? ' on' : ''}" data-ek="${ek}" data-si="${si}" aria-pressed="${!!arr[si]}" aria-label="Set ${si + 1}">${si + 1}</button>`).join('')}
-          ${x.lift || x.met ? '' : `<span class="kg">${x.kg ? kb + ' kg' : 'vücut ağırlığı'}</span>`}</div></article>`;
+          <div class="sets">${x.hold ? holdGo(x, ek, arr) : ''}${Array.from({ length: x.s }, (_, si) => `<button type="button" class="set${arr[si] ? ' on' : ''}" data-ek="${ek}" data-si="${si}" aria-pressed="${!!arr[si]}" aria-label="Set ${si + 1}">${si + 1}</button>`).join('')}
+          ${x.lift || (x.met && !x.kg) ? '' : `<span class="kg">${x.kg ? kb + ' kg' : 'vücut ağırlığı'}</span>`}</div></article>`;
     });
     h += '</div>';
   });
@@ -780,18 +779,25 @@ function renderWorkout() {
 
 /* Dinlenme sayacı */
 const timer = { end: 0, total: 0, iv: null, actx: null };
-function beep() {
+/** Ses için dokunma anında çağrılır: iPhone sesi yalnızca dokunmayla açar */
+function wakeAudio() {
   try {
     timer.actx = timer.actx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = timer.actx.createOscillator(), g = timer.actx.createGain();
-    o.frequency.value = 880; o.connect(g); g.connect(timer.actx.destination);
-    g.gain.setValueAtTime(0.2, timer.actx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, timer.actx.currentTime + 0.5);
-    o.start(); o.stop(timer.actx.currentTime + 0.5);
+    if (timer.actx.state !== 'running') timer.actx.resume().catch(() => {});
+  } catch { /* ses yok */ }
+}
+function beep(freq = 880, sec = 0.5, delay = 0) {
+  try {
+    timer.actx = timer.actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = timer.actx.createOscillator(), g = timer.actx.createGain(), at = timer.actx.currentTime + delay;
+    o.frequency.value = freq; o.connect(g); g.connect(timer.actx.destination);
+    g.gain.setValueAtTime(0.2, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + sec);
+    o.start(at); o.stop(at + sec);
   } catch { /* ses yok */ }
 }
 function startTimer(sec, name, n, of) {
-  try { timer.actx = timer.actx || new (window.AudioContext || window.webkitAudioContext)(); } catch { /* ses yok */ }
+  wakeAudio();
   timer.total = sec;
   timer.end = Date.now() + sec * 1000;
   $('#tlabel').innerHTML = `<b>Dinlenme</b>${esc(name)} · set ${n}/${of}`;
@@ -869,6 +875,8 @@ function bindWorkout() {
     commit(next, K.activitySkipped(next, wkKey, id) ? 'Tamam, bu hafta yok sayıldı; program normale döndü' : 'Plana geri alındı');
   });
   $('#wkView').onclick = async (e) => {
+    const go = e.target.closest('[data-hold]');
+    if (go) { startHold(go.dataset.hold); return; }
     const setBtn = e.target.closest('[data-ek]');
     if (setBtn) {
       const ek = setBtn.dataset.ek, si = Number(setBtn.dataset.si);
@@ -899,6 +907,7 @@ function bindWorkout() {
     }
   };
   $('#tskip').onclick = () => { clearInterval(timer.iv); $('#timer').classList.remove('show'); };
+  bindHold();
 }
 
 

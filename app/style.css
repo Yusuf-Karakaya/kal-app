@@ -54,6 +54,7 @@ main {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 8px 0;
 }
+a { color: var(--leaf); text-underline-offset: 3px; }
 h1, h2, .ring-text strong, .stat strong { font-family: var(--font-display); }
 button { font-family: inherit; }
 :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
@@ -451,6 +452,37 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .tbtn.go { background: var(--kb); border-color: var(--kb); color: var(--kb-ink); }
 .tprog { position: absolute; left: 0; top: 0; height: 3px; background: var(--kb); width: 0; }
 .timer.over .tclock { color: var(--kb); }
+.block-n { margin: -2px 0 8px; }
+.sets .hold-go { flex: 1 1 130px; min-height: 40px; margin: 0; }
+.sets .hold-go.row { flex-basis: 100%; }
+
+/* Tendon setleri: tam ekran sayaç. 2 metreden okunur; zemin rengi ne yapılacağını söyler */
+.hold {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: space-between; color: #fff; background: #232a33; transition: background .15s;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
+}
+.hold[data-kind="on"] { background: #1f7a46; }
+.hold[data-kind="rest"] { background: #1b5a86; }
+.hold[data-kind="done"] { background: #1f7a46; }
+.hold.paused { background: #4a4f57; }
+.h-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.h-top b { display: block; font-size: 1.15rem; }
+.h-top span { font-size: 1rem; opacity: .85; }
+.h-x { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; font-size: 1.1rem; cursor: pointer; }
+.h-mid { text-align: center; line-height: 1; }
+.h-word { font-family: var(--font-display); font-weight: 700; font-size: clamp(3rem, 17vw, 6.5rem); }
+.h-num { font-family: var(--font-display); font-weight: 700; font-size: clamp(7rem, min(50vw, 36vh), 17rem); font-variant-numeric: tabular-nums; }
+.h-side { min-height: 1.3em; font-size: clamp(1.5rem, 7.5vw, 2.6rem); font-weight: 650; line-height: 1.25; }
+.h-bot { width: 100%; max-width: 560px; margin: 0 auto; }
+.h-set { display: flex; justify-content: space-between; gap: 12px; min-height: 1.4em; font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.h-bar { height: 6px; margin: 10px 0 16px; border-radius: 3px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.h-bar i { display: block; height: 100%; width: 0; background: #fff; }
+.h-btns { display: flex; gap: 10px; }
+.h-btns button { flex: 1; min-height: 56px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .18); color: #fff; font: inherit; font-size: 1.1rem; font-weight: 650; cursor: pointer; }
+.h-btns button:first-child { flex: 2; background: #fff; color: #18201c; }
+.h-btns button:disabled { display: none; }
+.hold :focus-visible { outline-color: #fff; }
+@media (orientation: landscape) and (max-height: 480px) { .h-num { font-size: 32vh; } .h-word { font-size: 16vh; } .h-side { font-size: 8vh; } .h-btns button { min-height: 44px; } }
 .tabbar .tab { max-width: 140px; }
 @media (max-width: 380px) { .tab span { font-size: .68rem; } .wday { font-size: .82rem; } }
 
@@ -743,6 +775,11 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .gy-weeks i { height: 6px; border-radius: 3px; background: var(--line); }
 .gy-weeks i.past { background: var(--leaf); opacity: .45; }
 .gy-weeks i.now { background: var(--leaf); }
+.gy-ten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.gy-ten div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.gy-ten span { color: var(--muted); }
+.gy-ten i { flex-basis: 100%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.gy-ten u { display: block; height: 100%; background: var(--leaf); }
 .gy-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .gy-days button { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .gy-days button.on { background: var(--leaf-soft); border-color: var(--leaf); color: var(--leaf); }

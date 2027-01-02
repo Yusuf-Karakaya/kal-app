@@ -5,6 +5,7 @@ export * from './model';
 export * from './insights';
 export * from './workout';
 export * from './gym';
+export * from './tendon';
 export * from './target';
 export * from './body';
 export * from './plan';
