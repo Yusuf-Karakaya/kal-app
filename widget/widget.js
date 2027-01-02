@@ -123,12 +123,20 @@ const eaten = (s, o) => HStack({ align: "bottom", spacing: 4, height: 34, ...o }
 const energy = (ctx, s, width, h = 38) => HStack({ spacing: 10, height: h }, eaten(s, { width: 114, frameAlign: "bottomLeading" }),
   VStack({ align: "leading", spacing: 2 }, HStack({ height: 16, width: width - 124 }, g13(s.kcal === planned(ctx) ? "Plan tamam" : "Plan " + num(planned(ctx)), LEFT), t(liters(s.ml) + " su", 13, "semibold", { contentTransition: "numericText" })), bar(ctx, width - 124, h - 18)));
 
+// Orta boyda yer seçimi: her dokunuş Ev, Ofis, Dışarı diye döner. 14.00'ten sonra yarını sorar
+const PLACE = ["Ev", "Ofis", "Dışarı"], placeDay = ctx => (hour(ctx) >= 14 ? 1 : 0);
+function placeKey(ctx) {
+  const d = placeDay(ctx), now = placeOf(ctx, today(ctx) + d);
+  return Button({ action: "place", args: { v: (now + 1) % 3, d } }, VStack({ spacing: 0, width: 54, height: 36, ...pick(now > 0) }, g13(d ? "Yarın" : "Bugün"), t(PLACE[now], 13, "semibold")));
+}
 function head(ctx, s, h) {
   const day = today(ctx), tr = training(ctx, day), done = doneOn(ctx, day).has("g"), big = ctx.family !== "medium", open = tabOf(ctx).v === "gym";
   const title = HStack({ spacing: 10, height: h, ...LEFT }, Icon(tr.icon, { font: 20, style: "duotone", color: INK, fill: LEAF, width: 36, height: 36, background: SOFT, cornerRadius: 10 }),
     VStack({ align: "leading", spacing: big ? 6 : 4, ...LEFT }, t(tr.name + (tr.isShort ? ", kısa" : "") + (tr.gym && big ? (open ? " ×" : " ›") : ""), big ? 15 : 13, "bold", tr.gym && big ? { label: tr.name + (open ? ", hareketleri kapat" : ", hareketleri gör") } : {}), g13(tr.line)));
   return HStack({ spacing: 8, height: h, margin: { trailing: -4 } }, tr.gym && big ? Button({ action: "view", args: { v: "gym" } }, title) : title,
-    tr.on ? Button({ action: "tick", args: { p: "g" } }, HStack({ width: 80, height: 32, background: done ? SOFT : INK, clip: "capsule" }, t(done ? "Yapıldı" : "Yaptım", 13, "semibold", { color: done ? INK : ON }))) : null, undo(s.n));
+    big ? null : placeKey(ctx),
+    !tr.on ? null : Button({ action: "tick", args: { p: "g" } }, big ? HStack({ width: 80, height: 32, background: done ? SOFT : INK, clip: "capsule" }, t(done ? "Yapıldı" : "Yaptım", 13, "semibold", { color: done ? INK : ON }))
+      : Icon("check", { label: tr.name + (done ? " yapıldı" : " yaptım"), font: 17, weight: "bold", color: ON, width: 36, height: 36, background: done ? LEAF : INK, clip: "circle" })), undo(s.n));
 }
 const tile = (x, on, h) => Button({ action: "tick", args: { p: x.p } }, HStack({ spacing: 6, maxWidth: "infinity", height: h, padding: { horizontal: 8 }, background: on ? SOFT : WELL, cornerRadius: 12 }, ring(on),
   VStack({ align: "leading", spacing: 0, ...LEFT }, g13(x.label + (x.k ? " " + x.k : "")), t(x.name, 13, "semibold"))));
@@ -138,9 +146,9 @@ function grid(ctx, h) {
   return VStack({ spacing: 8 }, [0, 2, 4].map(i => HStack({ spacing: 8 }, cells.slice(i, i + 2))));
 }
 function where(ctx) {
-  const late = hour(ctx) >= 14, day = today(ctx) + (late ? 1 : 0), now = placeOf(ctx, day);
+  const late = placeDay(ctx) === 1, day = today(ctx) + (late ? 1 : 0), now = placeOf(ctx, day);
   return HStack({ spacing: 8, height: 36 }, VStack({ align: "leading", spacing: 4, padding: { leading: 4 }, ...LEFT }, g13(late ? "Yarın neredesin?" : "Bugün neredesin?"), t(training(ctx, day).short + (placeOf(ctx, day) && training(ctx, day).gym ? ", kısa" : ""), 13, "semibold")),
-    ["Ev", "Ofis", "Dışarı"].map((w, v) => Button({ action: "place", args: { v, d: late ? 1 : 0 } }, HStack({ width: [40, 50, 62][v], height: 32, ...pick(v === now) }, t(w, 13, "semibold", { label: v === now ? w + ", seçili" : w })))));
+    PLACE.map((w, v) => Button({ action: "place", args: { v, d: late ? 1 : 0 } }, HStack({ width: [40, 50, 62][v], height: 32, ...pick(v === now) }, t(w, 13, "semibold", { label: v === now ? w + ", seçili" : w })))));
 }
 const plate = (ctx, m, i, h) => { const [name, id, , kcal] = FOODS[m][i], n = ctx.state.log.filter(e => (e.c || "").startsWith("~" + id + "~") && dayOf(e.t, ctx.timeZone) === today(ctx)).length; return Button({ action: "eat", args: { m, i } }, VStack({ spacing: 0, maxWidth: "infinity", height: h, background: WELL, cornerRadius: 12 }, t(name, 13, "semibold"), n ? t(n + " × " + kcal, 13, "semibold", { color: LEAF }) : g13(kcal + " kcal"))); };
 const plates = (ctx, m, rows, cols, h) => VStack({ spacing: 8 }, Array.from({ length: rows }, (_, r) => HStack({ spacing: 8 }, Array.from({ length: cols }, (_, c) => plate(ctx, m, r * cols + c, h)))));
@@ -189,11 +197,11 @@ widget = {
     undo(ctx) { const s = ctx.state, last = s.log[s.log.length - 1]; if (last && dayOf(last.t, ctx.timeZone) === today(ctx)) s.log.pop(); },
     view(ctx, { v, m }) { const now = tabOf(ctx); ctx.state.tab = now.v === v && m == null ? null : { v, m: m ?? mealAt(hour(ctx)), until: ctx.now + 2 * 3600000 }; },
   },
-  leftOut: { small: ["eat", "drink", "view", "place"], medium: ["place"] },
+  leftOut: { small: ["eat", "drink", "view", "place"] },
   render(ctx) {
     const f = ctx.family, s = sums(ctx), tr = training(ctx, today(ctx)), v = tabOf(ctx).v, W = ctx.width - 40, food = v === "food", gym = v === "gym" && tr.gym, m = mealOf(ctx);
     const base = { containerBackground: { linear: [GROUND, GROUND] }, tint: LEAF, color: INK, design: "rounded", padding: 4, ...FULL }, root = (...kids) => VStack({ ...base, align: "leading", spacing: 0 }, kids), gap = n => Spacer({ minLength: 0, height: n });
-    const up = nextUp(ctx), small = () => up ? Button({ action: "tick", args: { p: up.p } }, VStack({ align: "leading", spacing: 0, maxWidth: "infinity", height: 42, padding: { horizontal: 10 }, background: WELL, cornerRadius: 14 }, HStack({ height: 20, spacing: 4 }, g13(up.label, LEFT), ring(false)), t(up.name, 13, "semibold", LEFT))) : next(42), next = h => up ? tile(up, false, h) : Button({ action: "drink", args: { ml: 200 } }, button("drop", "+200 ml su", h, { fill: WATER, ink: ON }));
+    const up = nextUp(ctx), small = () => up ? Button({ action: "tick", args: { p: up.p } }, VStack({ align: "leading", spacing: 0, maxWidth: "infinity", height: 42, padding: { horizontal: 10 }, background: WELL, cornerRadius: 14 }, HStack({ height: 20, spacing: 4 }, g13(up.label, LEFT), ring(false)), t(up.name, 13, "semibold", LEFT))) : next(42), next = h => up ? tile(up, false, h) : Button({ action: "drink", args: { ml: f === "small" ? 200 : 500 } }, button("drop", f === "small" ? "+200 ml su" : "+500 ml su", h, { fill: WATER, ink: ON }));
     if (f === "small") return root(
       HStack({ height: 32, margin: { trailing: -4 } }, t(tr.name, 15, "bold", LEFT), undo(s.n)), gap(0),
       eaten(s), gap(2), bar(ctx, W, 8), gap(6), VStack({ margin: { ...OUT, bottom: -4 } }, small()));
