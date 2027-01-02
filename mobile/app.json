@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Kal",
+    "name": "Pazı",
     "slug": "kal",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#2f7d4f"
+      "backgroundColor": "#f3f5f1"
     },
     "ios": {
       "supportsTablet": true,
@@ -18,7 +18,7 @@
     "android": {
       "package": "com.yusufkarakaya.kal",
       "adaptiveIcon": {
-        "backgroundColor": "#2f7d4f",
+        "backgroundColor": "#14693f",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -31,6 +31,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
           "color": "#2f7d4f"
         }
       ],

@@ -1,13 +1,13 @@
-// Kal: bugünün antrenmanı, öğünleri ve takviyeleri. Her dokunuş burada saklanır, bağlantılar kayıtları Kal'a taşır.
+// Pazı: bugünün antrenmanı, öğünleri ve takviyeleri. Her dokunuş burada saklanır, bağlantılar kayıtları Pazı'ya taşır.
 const APP = "https://yusuf-karakaya.github.io/kal-app/app/";
 const START = Date.UTC(2027, 0, 4) / 86400000; // programın ilk Pazartesi günü
-// Kal'daki salon programı. Seans: kas, dakika [tam, kısa, hafif tam, hafif kısa, 12 haftadan sonra tam], hareketler [ad, set, tekrar, kısa sürümde yok]
+// Pazı'daki salon programı. Seans: kas, dakika [tam, kısa, hafif tam, hafif kısa, 12 haftadan sonra tam], hareketler [ad, set, tekrar, kısa sürümde yok]
 const GYM = {
   A: ["Göğüs, sırt", [60, 45, 45, 35, 60], [["Dış Rotasyon Bekleme", 2, "30 sn"], ["Bench Press", 3, "6–8"], ["Göğüs Destekli Row", 3, "8–10"], ["Eğimli Dambıl Press", 3, "8–10"], ["Lat Pulldown", 3, "8–10"], ["Yana Açış", 3, "12–15"], ["Kablo Crunch", 3, "12–15", 1], ["Eğimli yürüyüş", 1, "10 dk", 1]]],
   B: ["Omuz, sırt", [70, 45, 60, 40, 65], [["Aşil İtişi", 5, "6 itiş"], ["Diz Tendonu İtişi", 3, "6 itiş"], ["Romanian Deadlift", 2, "8–10"], ["Dambıl Omuz Press", 3, "6–8"], ["Nötr Lat Pulldown", 3, "8–10"], ["Kablo Row, geniş", 2, "10–12", 1], ["Kablo Yana Açış", 2, "12–15"], ["Eğimli Dambıl Curl", 2, "10–12"], ["Triceps Pushdown", 2, "10–12"], ["Dirsek Bekleme", 2, "30+30 sn", 1], ["Asılı Diz Çekme", 2, "8–12", 1], ["Eğimli yürüyüş", 1, "8 dk", 1]]],
   C: ["Üst vücut", [70, 45, 60, 40, 65], [["Cossack Bekleme", 2, "20 sn", 1], ["Aşil İtişi", 5, "6 itiş"], ["Diz Tendonu İtişi", 3, "6 itiş"], ["Leg Press", 2, "6–8"], ["Düz Dambıl Press", 3, "8–12"], ["Tek Kol Dambıl Row", 3, "10–12"], ["Pec Deck", 2, "12–15", 1], ["Ters Pec Deck", 3, "12–15"], ["Yana Açış Bekleme", 2, "30 sn", 1], ["Scott Curl", 2, "10–12"], ["Baş Üstü Triceps", 2, "10–12"], ["Eğimli yürüyüş", 1, "10 dk", 1]]],
 };
-// Gün (0 Pazar): antrenman, kahvaltı, öğle, akşam, antrenman sonrası, akşam hazırlığı. Kcal, Kal'daki kolay menüden.
+// Gün (0 Pazar): antrenman, kahvaltı, öğle, akşam, antrenman sonrası, akşam hazırlığı. Kcal, Pazı'daki kolay menüden.
 const X = ["Whey, muz", 227];
 const DAYS = [
   { g: "", m: ["3 yumurta", 446], l: ["Ton, nohut", 624], d: ["Tavuk, pilav", 550], n: "Pişirme günü: tavuk ve köfte, 50 dk" },
@@ -16,11 +16,11 @@ const DAYS = [
   { g: "walk", m: ["Yulaf, muz", 473], l: ["Ton, nohut", 586], d: ["Tavuk, bulgur", 563], n: "Körili tavuk pişir, 30 dk. Balığı dolaba al" },
   { g: "B", m: ["3 yumurta", 446], l: ["Tavuk, bulgur", 580], d: ["Balık, patates", 540], x: X, n: "Akşam: köfteyi buzluktan dolaba al" },
   { g: "walk", m: ["Yulaf, muz", 492], l: ["Tavuk, bulgur", 580], d: ["Köfte makarna", 541], n: "Akşam: köfteyi buzluktan dolaba al" },
-  { g: "C", m: ["Yulaf, muz", 454], l: ["Köfte makarna", 506], d: ["Lor, menemen", 600], x: X, n: "Alışveriş günü: liste Kal'da, Plan sekmesi" },
+  { g: "C", m: ["Yulaf, muz", 454], l: ["Köfte makarna", 506], d: ["Lor, menemen", 600], x: X, n: "Alışveriş günü: liste Pazı'da, Plan sekmesi" },
 ];
 const SNACK = ["Yoğurt, elma", 379], PLACES = [0, ["Yemekhane", 580], ["Izgara, salata", 558]];
 const MEALS = ["Kahvaltı", "Öğle", "Akşam", "Ara"];
-// Plan dışı yiyecekler: kısa ad, Kal'daki kimlik, gram, kcal, sıvı ml
+// Plan dışı yiyecekler: kısa ad, Pazı'daki kimlik, gram, kcal, sıvı ml
 const FOODS = [
   [["Yumurta", "yumurta", 50, 78], ["Peynir", "beyaz-peynir", 30, 79], ["Ekmek", "ekmek", 30, 81], ["Çay", "cay", 100, 1, 90], ["Simit", "simit", 100, 330], ["Zeytin", "siyah-zeytin", 20, 38], ["Menemen", "menemen", 200, 220], ["Bal", "bal", 14, 43], ["Omlet", "omlet", 120, 198]],
   [["Çorba", "mercimek-corbasi", 250, 150], ["Tavuk", "tavuk-gogus", 150, 248], ["Pilav", "pilav", 180, 306], ["Salata", "coban-salata", 150, 90], ["Ayran", "ayran", 200, 72, 180], ["Yoğurt", "yogurt", 200, 122], ["Köfte", "yoresel-kofte", 180, 450], ["Fasulye", "kuru-fasulye", 250, 325], ["Döner", "doner-tavuk", 150, 315]],
@@ -59,7 +59,7 @@ function training(ctx, day) {
   return { icon: "bed", name: "Dinlenme", line: "Bugün toparlan", short: "Dinlenme" };
 }
 const hasX = day => day >= START && !!DAYS[partsOf(day).weekday].x; // antrenman sonrası öğünü
-// Günün adımları. p: kimlik, c: Kal'a giden kod, w: sırası gelen saatler
+// Günün adımları. p: kimlik, c: Pazı'ya giden kod, w: sırası gelen saatler
 function steps(ctx, day = today(ctx)) {
   const d = DAYS[partsOf(day).weekday], place = placeOf(ctx, day), lunch = place ? PLACES[place] : d.l, after = d.g === "ball" ? "~plan-5~174" : "~plan-4~227";
   const meal = (p, label, [name, k], n, w) => ({ p, label, name, k, c: "~plan-" + n + "~" + k, w });

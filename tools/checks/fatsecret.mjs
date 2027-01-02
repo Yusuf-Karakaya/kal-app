@@ -1,4 +1,4 @@
-// FatSecret'e yazılan kayıt Kal'a kendiliğinden geliyor mu? Kullanım: node tools/checks/fatsecret.mjs [uygulama klasörü]
+// FatSecret'e yazılan kayıt Pazı'ya kendiliğinden geliyor mu? Kullanım: node tools/checks/fatsecret.mjs [uygulama klasörü]
 import { check, chromium, fakeRelay, finish, phone, root, serve } from './lib.mjs';
 
 const web = await serve(process.argv[2] ?? `${root}/app`);

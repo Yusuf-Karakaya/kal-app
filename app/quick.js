@@ -31,18 +31,18 @@ function openQuickMeal(meal) {
 }
 
 /**
- * iPhone'da bağlantılar Safari'de açılır ve Safari'nin kayıtları ana ekrandaki Kal'dan ayrıdır.
+ * iPhone'da bağlantılar Safari'de açılır ve Safari'nin kayıtları ana ekrandaki uygulamadan ayrıdır.
  * Burada hiç kayıt yoksa kişi asıl olarak ana ekrandaki uygulamayı kullanıyordur: uyar.
  */
 function safariNote(text) {
   if (navigator.standalone !== false || Object.values(data.days).some((d) => d.food.length)) return;
   const el = document.createElement('div');
   el.className = 'card qk-note';
-  el.innerHTML = `<b>Ana ekrandaki Kal'ı aç</b><p>Burası Safari; buraya yazdıkların ana ekrandaki Kal'a geçmez.${text ? ' Metni kopyala, Kal\'da <b>Yapıştır</b>\'a dokun.' : ''}</p>
+  el.innerHTML = `<b>Ana ekrandaki Pazı'yı aç</b><p>Burası Safari; buraya yazdıkların ana ekrandaki Pazı'ya geçmez.${text ? ' Metni kopyala, Pazı\'da <b>Yapıştır</b>\'a dokun.' : ''}</p>
     <div class="btn-row">${text ? '<button type="button" class="btn" data-n="copy">Kopyala</button>' : ''}<button type="button" class="btn ghost" data-n="x">Safari'de devam et</button></div>`;
   el.onclick = async (e) => {
     const n = e.target.closest('button')?.dataset.n;
-    if (n === 'copy') { try { await navigator.clipboard.writeText(text); toast('Kopyalandı, şimdi ana ekrandan Kal\'ı aç'); } catch { toast('Kopyalanamadı, metni elle seç'); } }
+    if (n === 'copy') { try { await navigator.clipboard.writeText(text); toast('Kopyalandı, şimdi ana ekrandan Pazı\'yı aç'); } catch { toast('Kopyalanamadı, metni elle seç'); } }
     if (n === 'x') el.remove();
   };
   $('#view-today').prepend(el);

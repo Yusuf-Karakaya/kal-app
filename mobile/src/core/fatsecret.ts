@@ -1,4 +1,4 @@
-// Kişinin kendi FatSecret günlüğünü Kal'a aktarır (worker/ klasöründeki aracı sunucu üzerinden).
+// Kişinin kendi FatSecret günlüğünü Pazı'ya aktarır (worker/ klasöründeki aracı sunucu üzerinden).
 // FatSecret kuralı: alınan değerler 24 saatten uzun süre yenilenmeden tutulmaz; bu yüzden aktarılmış günler
 // uygulama açıldıkça günde bir yeniden okunur. Böylece FatSecret'te düzeltilen ya da silinen kayıt burada da düzelir.
 import { Data, FoodEntry, FsLink, Meal, addDays, dateKey, hhmm, keyToDate, todayKey } from './model';
@@ -41,7 +41,7 @@ const ERR: Record<string, string> = {
   keys: 'FatSecret anahtarı kabul etmedi. OAuth 1.0 "Consumer Key" ve "Consumer Secret" değerlerini kullandığından emin ol (OAuth 2.0 olanlar çalışmaz).',
   token: 'FatSecret hesabının onayı geçersiz ya da iptal edilmiş. Yeniden bağlan.',
   verifier: 'Onay kodu kabul edilmedi. Kodu kontrol et ya da "Yeni izin bağlantısı al" ile yeniden onayla.',
-  limit: 'FatSecret çok sık istek yapıldığını söylüyor. Kal biraz bekleyip kendiliğinden devam eder.',
+  limit: 'FatSecret çok sık istek yapıldığını söylüyor. Pazı biraz bekleyip kendiliğinden devam eder.',
   ip: 'FatSecret sunucu adresini reddetti. platform.fatsecret.com → API Keys → IP Restrictions bölümüne 0.0.0.0/0 ekle.',
 };
 export class FsError extends Error { constructor(public code: string, msg: string) { super(msg); } }
@@ -173,7 +173,7 @@ export function fsNote(data: Data, error: FsSyncer['error'], key = todayKey()): 
   if (f?.lost && !f.token) return { text: 'FatSecret bağlantısı kopmuş, yeni kayıtlar gelmiyor.', warn: true, go: 'card' };
   if (!f?.token) return null;
   if (error) {
-    return SOFT.includes(error.code) ? { text: 'FatSecret\'e şu an ulaşılamıyor. Kal açıkken kendiliğinden yeniden dener.', warn: true, go: 'now' }
+    return SOFT.includes(error.code) ? { text: 'FatSecret\'e şu an ulaşılamıyor. Pazı açıkken kendiliğinden yeniden dener.', warn: true, go: 'now' }
       : { text: error.text, warn: true, go: error.code === 'limit' ? 'now' : 'card' };
   }
   if (fsEmpty(data)) return { text: 'Son iki haftada FatSecret\'ten hiç kayıt gelmedi. FatSecret uygulamasında başka bir hesap açık olabilir.', warn: true, go: 'card' };

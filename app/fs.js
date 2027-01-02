@@ -28,7 +28,7 @@ function fsCardHtml() {
   if (K.fsConnected(data)) {
     const last = f.last ? new Date(f.last).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'henüz yok';
     return `<div class="card-head"><h2>FatSecret</h2><span class="fs-on">Bağlı</span></div>
-      <p class="hint">FatSecret'e yazdıkların kendiliğinden gelir: Kal'ı açınca hemen, açık kaldıkça dakikada bir bakılır. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır. Son bakış: ${esc(last)} · ${fmt(K.fsCount(data))} kayıt.</p>${msg}
+      <p class="hint">FatSecret'e yazdıkların kendiliğinden gelir: Pazı'yı açınca hemen, açık kaldıkça dakikada bir bakılır. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır. Son bakış: ${esc(last)} · ${fmt(K.fsCount(data))} kayıt.</p>${msg}
       ${K.fsEmpty(data) ? '<p class="gp-note warn">Son iki haftada hiç kayıt gelmedi. FatSecret uygulamasında hangi hesapla giriş yaptığına bak. Burada izin verdiğin hesap değilse bağlantıyı kes ve o hesapla yeniden izin ver.</p>' : ''}
       <button type="button" class="btn full" id="fsNow" ${fsAuto.busy ? 'disabled' : ''}>${fsAuto.busy ? 'Alınıyor…' : 'Şimdi eşitle'}</button>
       <button type="button" class="btn ghost small" id="fsOff">Bağlantıyı kes</button>

@@ -1,4 +1,6 @@
-# Kal – Kalori, Su, Antrenman ve Vücut Takibi
+<img src="app/icon-192.png" width="96" alt="Pazı simgesi: pazısı yaprak olan bir kol">
+
+# Pazı: Kalori, Su, Antrenman ve Vücut Takibi
 
 **Canlı adres:** https://yusuf-karakaya.github.io/kal-app/ (telefonda açıp "Ana ekrana ekle")
 
@@ -16,6 +18,8 @@ Günlük kalori, su, salon ve kettlebell antrenmanını takip eden, gün içinde
   <img src="docs/ilerleme.png" width="250" alt="Kilo trendi ve gerçek harcama tahmini">
   <img src="docs/koyu-tema.png" width="250" alt="Koyu tema">
 </p>
+
+Adı hem kol kasından hem de yeşil yapraklı sebzeden gelir: uygulamanın iki yarısı, antrenman ve yemek. Depo ve kod içindeki adı `kal`'dır.
 
 ## Özellikler
 
@@ -80,8 +84,8 @@ API anahtarı yedeğe girmez; mobilde telefonun güvenli deposunda durur.
 FatSecret uygulamasına yazdığın yemekler kalori ve makrolarıyla günlüğe aktarılır. Ayarlar → **FatSecret** bölümündeki adımlarla
 bir kez kurulur; anahtarlar kendi ücretsiz Cloudflare hesabında duran küçük aracıda kalır (bkz. [`worker/`](worker/README.md)).
 
-- Bağlanınca son 14 gün okunur. Sonrası kendiliğinden gelir: Kal açılınca ya da Kal'a dönünce hemen, 15 saniye sonra bir kez daha,
-  açık kaldıkça dakikada bir. Kal kapalıyken okunamaz (iPhone ana ekran uygulamalarını arka planda çalıştırmaz).
+- Bağlanınca son 14 gün okunur. Sonrası kendiliğinden gelir: Pazı açılınca ya da Pazı'ya dönünce hemen, 15 saniye sonra bir kez daha,
+  açık kaldıkça dakikada bir. Pazı kapalıyken okunamaz (iPhone ana ekran uygulamalarını arka planda çalıştırmaz).
 - **Bugün** sekmesinde, kalori halkasının altında kaç kayıt geldiği ve son bakış saati yazar; **Şimdi al** ile beklemeden bakılır.
   Ulaşılamazsa, izin geçersiz olursa ya da iki hafta hiç kayıt gelmezse (başka hesap açık olabilir) orada söylenir.
 - FatSecret'te düzeltilen ya da silinen kayıt burada da düzelir. Burada değiştirdiğin porsiyon ve öğün korunur, sildiğin geri gelmez.
@@ -91,9 +95,15 @@ bir kez kurulur; anahtarlar kendi ücretsiz Cloudflare hesabında duran küçük
   Türkçe kayıtlarla birlikte gelir. Bağlamadan da tanınmayan yemekte **FatSecret'te ara** bağlantısı çıkar; oradaki
   "her 100 g - Kaloriler: 179kcal | Yağ: …" satırını yemek kutusuna yapıştırınca değerler okunur.
 
+### Yeni simgeye geçiş (iPhone)
+iPhone, ana ekrana eklenmiş bir uygulamanın adını ve simgesini değiştirmez; yeniden eklenen uygulamanın kayıt alanı da ayrıdır.
+Eski simgeyle açınca **Bugün** sekmesinde bir kart çıkar: **Yeni simgeye geç** bütün kayıtları (FatSecret bağlantısıyla; parola kilidi açıksa
+şifreli) panoya koyar ve Safari'yi açar, Safari ana ekrana ekleme adımlarını gösterir, yeni simgede **Yapıştır** kayıtları alır ve panoyu temizler.
+Eski simge, kayıtlar yenisinde görülmeden silinmemelidir. Ertelenirse aynı düğme Ayarlar'ın en altında durur.
+
 ### Hızlı bağlantılar
 `https://yusuf-karakaya.github.io/kal-app/app/` adresinin sonuna eklenenler doğrudan ilgili yeri açar: `#foto` fotoğraf penceresi, `#yaz` yemek kutusu, `#yaz=2%20yumurta` metni yazılmış kutu, `#kahvalti` `#ogle` `#aksam` o öğünün kartı, `#su-250` 250 ml su ekler.
-iPhone'da bağlantılar Safari'de açılır ve Safari'nin kayıtları ana ekrandaki Kal'dan ayrıdır; orada hiç kayıt yoksa sayfa bunu söyler.
+iPhone'da bağlantılar Safari'de açılır ve Safari'nin kayıtları ana ekrandaki Pazı'dan ayrıdır; orada hiç kayıt yoksa sayfa bunu söyler.
 `widget/` klasöründeki iPhone widget'ı (Claude uygulaması için) o günün antrenmanını, kolay menünün öğünlerini, saati gelen
 takviyeyi ve "Bugün/Yarın neredesin?" seçimini gösterir; hepsi tek dokunuşla işaretlenir. Ofis seçilince salon kısalır, öğle yemekhaneye
 döner. "Başka" plan dışı yiyecekleri, salon adına dokunmak o günün hareketlerini açar. Kayıtlar widget'ta durur; Foto ya da Yaz
@@ -141,7 +151,7 @@ başındaki sabitlerdedir; uygulamada menüyü değiştirirsen widget bunu bilme
   salon antrenmanı kısa sürüme geçer. "Tam antrenman yapacağım" ve "Salonu başka güne al" ile değiştirilir.
 
 ### Salon programı (Antrenman sekmesi)
-- Kal'ı önceden kullanıyorsan program ve kolay menü bir kez kendiliğinden kurulur (Perşembe ve sonrasında gelecek Pazartesi için);
+- Pazı'yı önceden kullanıyorsan program ve kolay menü bir kez kendiliğinden kurulur (Perşembe ve sonrasında gelecek Pazartesi için);
   Bugün sekmesindeki karttan **Eski programa dön** ile geri alınır. Yeni kurulumda yalnızca sorulur.
 - 8 haftalık, haftada 3 gün (2–4 seçilebilir): **A** göğüs ve sırt (bacak yok), **B** tendon, omuz ve sırt + 2 set RDL,
   **C** tendon, üst vücut ve kol + 2 set yavaş leg press. Üst vücut ağırlıklı; bacak koruma düzeyinde. Kilo verirken kası ve kuvveti korumak için kurulmuştur.
@@ -168,7 +178,7 @@ başındaki sabitlerdedir; uygulamada menüyü değiştirirsen widget bunu bilme
 - Her set için dokun-işaretle; set işaretlenince o hareketin dinlenme sayacı başlar (sesli/titreşimli).
 - Form ipuçları ve her hareket için YouTube Shorts video araması.
 - Haftalık ilerleme, geçmiş haftalara gezinme, yakılan kalori tahmini (MET tabanlı).
-- **Kal ile bağlantılı:** antrenman yapılan gün su hedefi 500 ml artar; antrenman ve protein önerileri gelir.
+- **Su ve yemekle bağlantılı:** antrenman yapılan gün su hedefi 500 ml artar; antrenman ve protein önerileri gelir.
 - **İki program, tek dokunuşla geçiş:**
   - *Dengeli:* orijinal program; alt vücut ağırlıklı (ön/arka bacak ve kalça haftada 20+ set).
   - *Üst vücut odaklı:* göğüs, sırt, omuz ve kollar haftada 12–22 sete çıkar; bacaklar 4–8 setle yalnızca
@@ -326,19 +336,27 @@ mobile/
 app/
   core.js                    çekirdeğin derlenmiş hali (elle düzenlenmez)
   index.html, app.js, day.js, hold.js (bekleme sayacı), goal.js, quick.js, scan.js, fs.js, style.css, sw.js
+  move.js                    yeni simgeye geçiş kartı, ad ve sürüm satırı
+  icon.svg, icon-*.png       simge; tools/icons.mjs çizer, elle düzenlenmez
+tools/
+  check.sh                   bütün hızlı denetimler aynı anda
+  release.sh                 herkese açık depoya aktarma ve yayın; sonucu doğrular
+  icons.mjs                  simgenin çizimi, web ve telefon boyutları
+  build_single.py            tek dosyalık sürüm
 tools/checks/                tarayıcıda çalışan denetimler (Playwright ister)
   app.mjs                    bütün sekmeler, kayıt akışı, antrenman, tek dosyalık sürüm, internetsiz açılış
   fatsecret.mjs              FatSecret kaydı kendiliğinden geliyor mu (gerçek aracı kodu + sahte FatSecret)
   start.mjs                  programın kendiliğinden başlaması ve geri alınması
+  move.mjs                   eski simgeden yenisine geçiş, ad ve simge dosyaları
   mobile.mjs <klasör>        telefon uygulamasının `npx expo export --platform web` çıktısı
+  widget.py <klasör>         widget, haftanın farklı anlarında
 ```
 
 Barkod ve etiket okuma kitaplıkları `app/vendor/` içindedir; `cd tools/scan-lib && npm install && npm run build` ile yeniden üretilir.
 Yazıyı PP-OCRv6 modeli (PaddleOCR, Apache-2.0) ONNX Runtime Web (MIT) üzerinde okur (`tools/scan-lib/label-ocr.mjs`); satırları tabloya
 çevirip sınayan kısım `mobile/src/core/label.ts` içindedir.
 
-Çekirdekte bir değişiklik yaptıktan sonra `cd mobile && npm run test:core && npm run build:web`
-çalıştırarak testleri koştur ve web sürümünü güncelle; sonra `node tools/checks/app.mjs`, `fatsecret.mjs` ve `start.mjs` ile denetle.
+Bir değişiklikten sonra `tools/check.sh` çekirdeği derler, testleri ve bütün tarayıcı denetimlerini koşar.
 Yayınlamadan önce `app/sw.js` içindeki `CACHE` sürümünü bir artır.
 
 ## Web uygulaması (PWA)
@@ -395,5 +413,5 @@ Bu repo GitHub Pages ile yayınlanır:
 | Adres | İçerik |
 | --- | --- |
 | [`/kal-app/`](https://yusuf-karakaya.github.io/kal-app/) | Uygulamaya yönlendirir |
-| [`/kal-app/app/`](https://yusuf-karakaya.github.io/kal-app/app/) | Kal web uygulaması (PWA) |
+| [`/kal-app/app/`](https://yusuf-karakaya.github.io/kal-app/app/) | Pazı web uygulaması (PWA) |
 | [`/kal-app/plan/`](https://yusuf-karakaya.github.io/kal-app/plan/) | Önceki şifreli plan sayfası (token ile açılır, içeriği şifreli) |

@@ -42,7 +42,7 @@ export default function FatSecretCard({ data, onSave, onSync, syncing, syncError
     return (
       <Card title="FatSecret · bağlı">
         <Text style={muted}>
-          FatSecret'e yazdıkların kendiliğinden gelir: Kal'ı açınca hemen, açık kaldıkça dakikada bir bakılır. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır.
+          FatSecret'e yazdıkların kendiliğinden gelir: Pazı'yı açınca hemen, açık kaldıkça dakikada bir bakılır. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır.
           {f.last ? ` Son bakış: ${new Date(f.last).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''} {fmt(fsCount(data))} kayıt.
         </Text>
         {err}

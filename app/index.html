@@ -4,10 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#2f7d4f" />
-  <title>Kal Kalori ve Su</title>
+  <title>Pazı: Kalori, Su ve Antrenman</title>
+  <meta name="apple-mobile-web-app-title" content="Pazı" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap" />
@@ -26,6 +27,7 @@
   <main>
     <!-- BUGÜN -->
     <section class="view active" id="view-today">
+      <div class="card mv" id="moveCard" hidden></div>
       <div class="rings">
         <div class="ring-card">
           <div class="ring-wrap">
@@ -375,6 +377,12 @@
           <button type="button" class="btn danger" id="resetBtn">Tümünü sıfırla</button>
         </div>
       </div>
+
+      <div class="about">
+        <img src="icon.svg" width="44" height="44" alt="" />
+        <div><b>Pazı</b><small id="aboutVer"></small></div>
+        <button type="button" class="btn ghost small" id="aboutMove" hidden>Yeni simgeye geç</button>
+      </div>
     </section>
   </main>
 
@@ -451,8 +459,8 @@
 
   <div class="lock" id="lock" hidden>
     <form class="lock-box" id="unlockForm">
-      <div class="lock-icon" aria-hidden="true">🔒</div>
-      <h1>Kal kilitli</h1>
+      <img class="lock-icon" src="icon.svg" width="76" height="76" alt="" />
+      <h1>Pazı kilitli</h1>
       <p>Verilerin bu cihazda şifreli duruyor. Açmak için parolanı gir.</p>
       <input type="password" id="unlockPw" autocomplete="current-password" placeholder="Parola" aria-label="Parola" />
       <button type="submit" class="btn full" id="unlockBtn">Aç</button>
@@ -481,6 +489,7 @@
   <script src="hold.js"></script>
   <script src="goal.js"></script>
   <script src="fs.js"></script>
+  <script src="move.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

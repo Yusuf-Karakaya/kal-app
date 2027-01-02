@@ -469,6 +469,7 @@ function renderSettings() {
   renderAiSettings();
   renderFs();
   renderMyFoods();
+  renderAbout();
 }
 
 function updateMacroSum() {
@@ -484,6 +485,7 @@ function render() {
   if ($('#view-workout').classList.contains('active')) renderWorkout();
   if ($('#view-body').classList.contains('active')) renderBody();
   if ($('#view-plan').classList.contains('active')) renderPlan();
+  if (moveState() !== moveShown) renderMove();
 }
 
 /* ================== Bildirimler ================== */
@@ -530,7 +532,7 @@ async function notify(title, body, tag, withWaterActions = false) {
     if (document.visibilityState === 'visible') { banner(title, body, withWaterActions); return true; }
     return false;
   }
-  const opts = { body, tag, icon: 'icon.svg', badge: 'icon.svg', renotify: true, lang: 'tr' };
+  const opts = { body, tag, icon: 'icon-192.png', badge: 'badge-96.png', renotify: true, lang: 'tr' };
   if (withWaterActions) {
     opts.actions = [{ action: 'water200', title: '+200 ml içtim' }, { action: 'water500', title: '+500 ml içtim' }];
   }
@@ -555,6 +557,7 @@ function markSent(id) {
 const dueAt = (time) => { const t = K.minutesOf(time), n = nowMinutes(); return n >= t && n < t + 60; };
 
 function checkReminders() {
+  if (['yeni', 'safari', 'geldi'].includes(moveShown)) return; // taşıma kartının üstünü hatırlatma kapatmasın
   if (!canSystemNotify() && document.visibilityState !== 'visible') return;
   const r = data.reminders;
   const tk = K.todayKey();
@@ -1520,7 +1523,7 @@ function bindEvents() {
   $('#exportBtn').onclick = async () => {
     const safe = K.withoutSecrets(data); // API anahtarı ve FatSecret bağlantısı yedeğe girmez
     const json = JSON.stringify(lock ? await encryptJson(safe, lock.key, lock.salt) : safe);
-    const filename = `kal-yedek-${K.todayKey()}.json`;
+    const filename = `pazi-yedek-${K.todayKey()}.json`;
     // claude.ai sayfası dosyayı kendi onay penceresiyle kaydeder; olmazsa aşağıda panoya kopyalanır
     if (EMBEDDED() && window.claude && window.claude.use) {
       try {
@@ -1546,6 +1549,11 @@ function bindEvents() {
     } catch { /* indirme engelli olabilir */ }
   };
   const importJson = async (text) => {
+    if (text.startsWith(MOVE_MARK)) { // yeni simgeye taşıma metni
+      const err = await moveIn(text);
+      if (err) toast(err); else renderSettings();
+      return !err;
+    }
     let imported;
     try {
       imported = JSON.parse(text);
@@ -1722,6 +1730,7 @@ async function init() {
   bindGoalPlan();
   bindFs();
   bindMyFoods();
+  bindMove();
   renderDrinks();
   const started = K.autoStartProgram(data); // uygulamayı önceden kullananda bir kez
   if (started) { data = started; save(); }
@@ -1747,7 +1756,7 @@ async function init() {
     notifState.lastWater = Date.now(); // ilk açılışta hemen su hatırlatması çıkmasın
     saveNotif();
     save();
-    toast('Hoş geldin! Ayarlar\'dan hedeflerini belirleyerek başla.');
+    if (!moveShown) toast('Hoş geldin! Ayarlar\'dan hedeflerini belirleyerek başla.');
   }
 
   handleQuickLink();
