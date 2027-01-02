@@ -1377,6 +1377,8 @@ test('widget: plan öğünü, antrenman, takviye ve ofis seçimi aktarılır', (
   assert.equal(awl(one.data, log, now).added, 0);
   const undo = awl(one.data, [b(900), post].join('.'), now).data;
   assert.deepEqual([pe3(undo, k, 1), pe3(undo, k, jp)], [false, true]);
+  const el = awl(d, `${b(900)}.${b(30)}~elle~350~1`, now).data.days[k].food;
+  assert.deepEqual(el.map((e) => [e.name, e.cal, e.meal]), [['Elle girilen', 350, 'ogle']]);
   const tue = new Date(2027, 0, 12, 21, 0).getTime();
   const bas = awl(d, `${(tue - 9e6).toString(36)}.${(tue - 6e5).toString(36)}~salon~1`, tue).data;
   assert.ok(aOn2(bas, '2027-01-12').every((a) => ad3(bas, '2027-01-12', a.id)));

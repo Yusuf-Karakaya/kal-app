@@ -339,7 +339,7 @@ function applyMark(data: Data, { t, id, what, n }: { t: number; id: string; what
  * "kimlik~yemekKimliği~gram" olur. Kimlik, basıldığı anın ms değeridir (36'lık). Aynı bağlantı tekrar
  * açılınca çift yazılmaz; widget'ta geri alınan kayıt silinir; uygulamada silinen kayıt geri gelmez.
  * Yemek kimliği yerine: "plan-N" plandaki öğün (0 kahvaltı, 1 öğle, 2 ara, 3 akşam, 4 antrenman sonrası, 5 basket öncesi),
- * "salon" günün antrenmanı, "takviye~N" o saatin takviyeleri (1 kahvaltı, 2 öğün arası, 3 antrenman sonrası, 4 akşam, 9 hepsi), "yer-N~G" öğle yeri (1 ev, 2 ofis, 3 dışarı; G: 1 bugün, 2 yarın).
+ * "salon" günün antrenmanı, "elle~kcal~öğün" elle girilen kalori, "takviye~N" o saatin takviyeleri (1 kahvaltı, 2 öğün arası, 3 antrenman sonrası, 4 akşam, 9 hepsi), "yer-N~G" öğle yeri (1 ev, 2 ofis, 3 dışarı; G: 1 bugün, 2 yarın).
  */
 export function applyWidgetLog(data: Data, payload: string, now = Date.now()): { data: Data; added: number } {
   const [head, ...rest] = payload.split('.');
@@ -356,9 +356,10 @@ export function applyWidgetLog(data: Data, payload: string, now = Date.now()): {
     if (!m) continue;
     const t = parseInt(m[1], 36), id = 'w' + m[1];
     const mark = !!m[3] && /^(plan-[0-5]|salon|takviye|yer-[1-3])$/.test(m[3]);
-    const food = m[3] && !mark ? FOOD_BY_ID[m[3]] : undefined;
+    const hand = m[3] === 'elle';
+    const food = m[3] && !mark && !hand ? FOOD_BY_ID[m[3]] : undefined;
     const amount = Number(m[2] ?? m[4]);
-    if (t < since || t > now + 300000 || amount < 1 || amount > 2000 || (m[3] && !food && !mark)) continue;
+    if (t < since || t > now + 300000 || amount < 1 || amount > 2000 || (m[3] && !food && !mark && !hand)) continue;
     live.add(id);
     if (seen.has(id)) continue;
     seen.add(id);
@@ -367,7 +368,8 @@ export function applyWidgetLog(data: Data, payload: string, now = Date.now()): {
     const key = dateKey(new Date(t));
     const day = days[key] ?? { food: [], water: [] };
     const next = { food: [...day.food], water: [...day.water] };
-    if (!food) next.water.push({ id, ml: amount, t });
+    if (hand) next.food.push({ id, t, name: 'Elle girilen', cal: amount, meal: m[5] ? MEAL_ORDER[Number(m[5])] : guessMeal(new Date(t)) });
+    else if (!food) next.water.push({ id, ml: amount, t });
     else {
       const k = amount / 100;
       const kcal = Math.round(food.kcal * k);

@@ -2,7 +2,7 @@
  "skill": "97be1c24.3507dbf4",
  "harness": "1.1",
  "name": "Kal hızlı giriş",
- "prompt": "Bu işlemleri kolaylıkla girebilmem için widget ekle: tek dokunuşla açma değil de widget'tan yediklerimi girebileyim ya da fotoğraf kısmını açabileyim. Güzel, en iyi ve en efektif widget olsun: o gün yapacağım program, plandaki öğünler, kullandığım takviyeler ve ertesi gün ofise gidip gitmeyeceğim de olsun. Orta boya da ofis günü ya da ev seçimi eklensin.",
+ "prompt": "Bu işlemleri kolaylıkla girebilmem için widget ekle: tek dokunuşla açma değil de widget'tan yediklerimi girebileyim ya da fotoğraf kısmını açabileyim. Güzel, en iyi ve en efektif widget olsun: o gün yapacağım program, plandaki öğünler, kullandığım takviyeler ve ertesi gün ofise gidip gitmeyeceğim de olsun. Orta boya da ofis günü ya da ev seçimi eklensin. Artıya basınca açılan yemek listesinde elle girme de olsun.",
  "look": {
   "level": 3,
   "style": "White day card",
