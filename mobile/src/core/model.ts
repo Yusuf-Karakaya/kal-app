@@ -29,6 +29,8 @@ export interface FsLink {
   /** Onay beklenirken */
   authUrl?: string;
   state?: string;
+  /** İzin bağlantısının alındığı an (kısa ömürlüdür) */
+  askedAt?: number;
   /** Gün -> son okunma zamanı */
   synced?: Record<string, number>;
   last?: number;

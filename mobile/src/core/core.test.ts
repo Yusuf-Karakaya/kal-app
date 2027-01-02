@@ -1061,7 +1061,7 @@ test('yürüyüş: bacağı yoran güne konmaz, hedefi artırmaz, programı değ
 });
 
 /* ---------- FatSecret eşitleme ---------- */
-import { applyFsDays, fsDayInt, fsDueDays, fsFetch, fsFinish, fsKeyOf, fsNewCode, fsStart, fsUrl, keepSecrets, withoutSecrets, removeEntry as rmE, scaleEntry as scE, moveEntry as mvE, totals as totE } from './index';
+import { applyFsDays, fsDayInt, fsDueDays, fsFetch, fsFinish, fsKeyOf, fsNewCode, fsStale, fsStart, fsUrl, keepSecrets, withoutSecrets, removeEntry as rmE, scaleEntry as scE, moveEntry as mvE, totals as totE } from './index';
 
 test('FatSecret: ekle, güncelle, sil, yerel değişikliği koru', () => {
   const k = '2026-12-20';
@@ -1195,6 +1195,14 @@ test('FatSecret aracısı: adres nasıl yazılırsa yazılsın düzeltilir', () 
   const want = 'https://kal-fatsecret.ornek.workers.dev';
   for (const t of ['kal-fatsecret.ornek.workers.dev', want + '/', ' HTTPS://Kal-Fatsecret.ornek.workers.dev/?x=1 ', want + '/start']) assert.equal(fsUrl(t), want, t);
   for (const t of ['', 'merhaba', 'https://dash.cloudflare.com/abc/workers']) assert.equal(fsUrl(t), '', t);
+});
+
+test('FatSecret: izin bağlantısı 10 dakika sonra eskir', () => {
+  const l = { url: 'https://a.workers.dev', code: 'abcdefghijklmnop' }, now = 1e12;
+  assert.equal(fsStale(l, now), false);
+  assert.equal(fsStale({ ...l, state: 's', askedAt: now - 5 * 60000 }, now), false);
+  assert.equal(fsStale({ ...l, state: 's', askedAt: now - 11 * 60000 }, now), true);
+  assert.equal(fsStale({ ...l, state: 's' }, now), true); // eski sürümden kalan
 });
 
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

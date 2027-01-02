@@ -46,7 +46,9 @@ function fsCardHtml() {
   }
   if (f && f.state) return `<h2>FatSecret</h2>
       <p class="hint">Son adım: FatSecret'te kendi hesabınla giriş yapıp izin ver. Sayfada çıkan kodu buraya yaz.</p>${msg}
-      <a class="btn full fs-btn" href="${esc(f.authUrl)}" target="_blank" rel="noopener noreferrer">FatSecret'te izin ver</a>
+      ${K.fsStale(f) ? '<p class="gp-note">İzin bağlantısının süresi dolmuş. Önce yenisini al, sonra bekletmeden onayla.</p>'
+    : `<a class="btn full fs-btn" id="fsAuth" href="${esc(f.authUrl)}" target="_blank" rel="noopener noreferrer">FatSecret'te izin ver</a>`}
+      <button type="button" class="btn ${K.fsStale(f) ? 'full' : 'ghost small'}" id="fsRenew" ${fsBusy ? 'disabled' : ''}>${fsBusy ? 'Alınıyor…' : 'Yeni izin bağlantısı al'}</button>
       <form class="inline-form" id="fsCodeForm"><input type="text" id="fsCode" inputmode="numeric" autocomplete="off" placeholder="Onay kodu" aria-label="Onay kodu" /><button type="submit" class="btn" ${fsBusy ? 'disabled' : ''}>Bağla</button></form>
       <button type="button" class="btn ghost small" id="fsReset">Baştan başla</button>`;
   const code = f?.code || '';
@@ -104,6 +106,7 @@ function bindFs() {
     if (e.target.id === 'fsAppCode') commit({ ...data, fs: { url: '', ...data.fs, code: e.target.value.trim() } });
   });
   card.addEventListener('click', async (e) => {
+    if (e.target.closest('#fsAuth') && K.fsStale(data.fs)) { e.preventDefault(); renderFs(); return; }
     const id = e.target.closest('button')?.id;
     if (id === 'fsCopy') {
       if (!data.fs?.code) { commit({ ...data, fs: { url: '', code: K.fsNewCode() } }); renderFs(); return; }
@@ -111,8 +114,11 @@ function bindFs() {
         $('#fsAppCode').select();
         toast('Kod seçildi, kopyala');
       }
+    } else if (id === 'fsRenew') {
+      $('#fsCode').value = '';
+      fsStep(async () => { const link = await K.fsStart(data.fs); commit({ ...data, fs: link }, 'Yeni bağlantı hazır, şimdi izin ver'); });
     } else if (id === 'fsNow') fsSync(true);
-    else if (id === 'fsReset') { const { state: _s, authUrl: _a, ...rest } = data.fs; fsMsg = ''; commit({ ...data, fs: rest }); renderFs(); }
+    else if (id === 'fsReset') { const { state: _s, authUrl: _a, askedAt: _t, ...rest } = data.fs; fsMsg = ''; commit({ ...data, fs: rest }); renderFs(); }
     else if (id === 'fsOff') {
       if (!(await askConfirm('FatSecret bağlantısı kesilsin mi? Aktarılmış kayıtlar günlüğünde kalır.', 'Bağlantıyı kes'))) return;
       const { token: _t, last: _l, synced: _y, ...rest } = data.fs;

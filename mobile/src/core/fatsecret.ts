@@ -37,7 +37,7 @@ const ERR: Record<string, string> = {
   setup: 'Aracıda eksik ayar var. Cloudflare\'de FS_KEY, FS_SECRET ve APP_CODE değerlerini gir.',
   keys: 'FatSecret anahtarı kabul etmedi. OAuth 1.0 "Consumer Key" ve "Consumer Secret" değerlerini kullandığından emin ol (OAuth 2.0 olanlar çalışmaz).',
   token: 'FatSecret hesabının onayı geçersiz ya da iptal edilmiş. Yeniden bağlan.',
-  verifier: 'Onay kodu kabul edilmedi. Kodu kontrol et ya da "Baştan başla" ile yenisini al.',
+  verifier: 'Onay kodu kabul edilmedi. Kodu kontrol et ya da "Yeni izin bağlantısı al" ile yeniden onayla.',
   limit: 'FatSecret günlük istek sınırına ulaşıldı. Yarın kendiliğinden devam eder.',
   ip: 'FatSecret sunucu adresini reddetti. platform.fatsecret.com → API Keys → IP Restrictions bölümüne 0.0.0.0/0 ekle.',
 };
@@ -82,13 +82,15 @@ async function call(link: Pick<FsLink, 'url' | 'code'>, path: string, body: unkn
 export async function fsStart(link: FsLink, doFetch: typeof fetch = fetch): Promise<FsLink> {
   const j = await call(link, '/start', {}, doFetch);
   if (!/^https:\/\/authentication\.fatsecret\.com\//.test(String(j.url)) || !j.state) throw new FsError('fatsecret', 'Aracıdan beklenmeyen yanıt geldi.');
-  return { ...link, authUrl: j.url, state: j.state };
+  return { ...link, authUrl: j.url, state: j.state, askedAt: Date.now() };
 }
+/** İzin bağlantısı eskidi mi: FatSecret eski ya da kullanılmış bağlantıda "token has already been used or expired" der */
+export const fsStale = (link: FsLink, now = Date.now()) => !!link.state && now - (link.askedAt ?? 0) > 10 * 60000;
 /** 2. adım: FatSecret'in gösterdiği kodla bağlantıyı tamamlar */
 export async function fsFinish(link: FsLink, verifier: string, doFetch: typeof fetch = fetch): Promise<FsLink> {
   const j = await call(link, '/finish', { state: link.state, code: verifier }, doFetch);
   if (!j.token) throw new FsError('fatsecret', 'Aracıdan beklenmeyen yanıt geldi.');
-  const { authUrl: _a, state: _s, ...rest } = link;
+  const { authUrl: _a, state: _s, askedAt: _t, ...rest } = link;
   return { ...rest, token: j.token, synced: {}, skip: rest.skip ?? [] };
 }
 

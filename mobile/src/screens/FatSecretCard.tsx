@@ -1,7 +1,7 @@
 // FatSecret günlüğünü bağlama (aracı sunucu: worker/ klasörü)
 import React, { useEffect, useState } from 'react';
 import { Linking, Share, Text, View } from 'react-native';
-import { Data, FsLink, fmt, fsConnected, fsCount, fsFinish, fsNewCode, fsStart, fsUrl } from '../data';
+import { Data, FsLink, fmt, fsConnected, fsCount, fsFinish, fsNewCode, fsStale, fsStart, fsUrl } from '../data';
 import { Btn, Card, Input, styles as ui, useTheme } from '../ui';
 
 const DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/Yusuf-Karakaya/kal-app/tree/main/worker';
@@ -58,7 +58,8 @@ export default function FatSecretCard({ data, onSave, onSync, syncing, syncError
       <Card title="FatSecret">
         <Text style={muted}>Son adım: FatSecret'te kendi hesabınla giriş yapıp izin ver. Sayfada çıkan kodu buraya yaz.</Text>
         {err}
-        <Btn label="FatSecret'te izin ver" onPress={() => Linking.openURL(f.authUrl!)} />
+        <Btn label="FatSecret'te izin ver" onPress={() => { if (fsStale(f)) setMsg('İzin bağlantısının süresi dolmuş. Önce yenisini al.'); else Linking.openURL(f.authUrl!); }} />
+        <Btn kind="ghost" label={busy ? 'Alınıyor…' : 'Yeni izin bağlantısı al'} onPress={() => { setVerifier(''); step(() => fsStart(f), 'Yeni bağlantı hazır, şimdi izin ver'); }} />
         <View style={ui.row}>
           <Input value={verifier} onChangeText={setVerifier} placeholder="Onay kodu" accessibilityLabel="Onay kodu" keyboardType="number-pad" style={{ flex: 1 }} />
           <Btn label={busy ? '…' : 'Bağla'} onPress={() => { if (verifier.trim()) step(() => fsFinish(f, verifier), 'FatSecret bağlandı'); }} />
