@@ -315,7 +315,7 @@ function applyMark(data: Data, { t, id, what, n }: { t: number; id: string; what
     const to = addDays(key, n === 2 ? 1 : 0), mode = (['box', 'office', 'out'] as const)[Number(what.slice(4)) - 1];
     return lunchModeOf(data, to) === mode ? data : setLunchMode(data, to, mode);
   }
-  if (what === 'takviye') return takeSupps(data, key, suppPlan(data, key).flatMap((g) => g.items.map((s) => s.id)));
+  if (what === 'takviye') return takeSupps(data, key, suppPlan(data, key).filter((g) => n === 9 || g.slot === (['sabah', 'ogun', 'sonra', 'aksam'] as const)[n - 1]).flatMap((g) => g.items.map((s) => s.id)));
   if (what === 'salon') {
     const acts = activitiesOn(data, key).filter((a) => a.type !== 'walking');
     return acts.length ? acts.reduce((d, a) => (activityDone(d, key, a.id) ? d : toggleActivity(d, key, a.id)), data) : completeDay(data, key);
@@ -339,7 +339,7 @@ function applyMark(data: Data, { t, id, what, n }: { t: number; id: string; what
  * "kimlik~yemekKimliği~gram" olur. Kimlik, basıldığı anın ms değeridir (36'lık). Aynı bağlantı tekrar
  * açılınca çift yazılmaz; widget'ta geri alınan kayıt silinir; uygulamada silinen kayıt geri gelmez.
  * Yemek kimliği yerine: "plan-N" plandaki öğün (0 kahvaltı, 1 öğle, 2 ara, 3 akşam, 4 antrenman sonrası, 5 basket öncesi),
- * "salon" günün antrenmanı, "takviye" günün takviyeleri, "yer-N~G" öğle yeri (1 ev, 2 ofis, 3 dışarı; G: 1 bugün, 2 yarın).
+ * "salon" günün antrenmanı, "takviye~N" o saatin takviyeleri (1 kahvaltı, 2 öğün arası, 3 antrenman sonrası, 4 akşam, 9 hepsi), "yer-N~G" öğle yeri (1 ev, 2 ofis, 3 dışarı; G: 1 bugün, 2 yarın).
  */
 export function applyWidgetLog(data: Data, payload: string, now = Date.now()): { data: Data; added: number } {
   const [head, ...rest] = payload.split('.');

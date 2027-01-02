@@ -1365,14 +1365,14 @@ test('widget: plan öğünü, antrenman, takviye ve ofis seçimi aktarılır', (
   const d = setMenu(startGym(structuredClone(DEFAULT_DATA), '2027-01-04'), 'easy');
   const b = (n: number) => (now - n * 60000).toString(36);
   const lunch = `${b(400)}~plan-1~600`, post = `${b(90)}~plan-4~220`;
-  const log = [b(900), lunch, post, `${b(80)}~salon~1`, `${b(70)}~takviye~1`, `${b(60)}~yer-2~2`, `${b(50)}~yer-3~2`].join('.');
+  const log = [b(900), lunch, post, `${b(80)}~salon~1`, `${b(70)}~takviye~4`, `${b(60)}~yer-2~2`, `${b(50)}~yer-3~2`].join('.');
   const one = awl(d, log, now);
   assert.equal(one.added, 6);
   const jp = pdm3(one.data, k).findIndex((m) => m.extra);
   assert.ok(pe3(one.data, k, 1) && pe3(one.data, k, jp));
   assert.equal(one.data.days[k].food.length, 2);
   assert.equal(dp3(one.data, k).ratio, 1);
-  assert.ok(st3(one.data, k, 'mg'));
+  assert.deepEqual(['mg', 'omega3', 'kreatin'].map((s) => st3(one.data, k, s)), [true, false, false]);
   assert.equal(lm3(one.data, '2027-01-12'), 'out');
   assert.equal(awl(one.data, log, now).added, 0);
   const undo = awl(one.data, [b(900), post].join('.'), now).data;

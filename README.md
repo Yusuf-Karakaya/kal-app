@@ -91,8 +91,11 @@ bir kez kurulur; anahtarlar kendi ücretsiz Cloudflare hesabında duran küçük
 ### Hızlı bağlantılar
 `https://yusuf-karakaya.github.io/kal-app/app/` adresinin sonuna eklenenler doğrudan ilgili yeri açar: `#foto` fotoğraf penceresi, `#yaz` yemek kutusu, `#yaz=2%20yumurta` metni yazılmış kutu, `#kahvalti` `#ogle` `#aksam` o öğünün kartı, `#su-250` 250 ml su ekler.
 iPhone'da bağlantılar Safari'de açılır ve Safari'nin kayıtları ana ekrandaki Kal'dan ayrıdır; orada hiç kayıt yoksa sayfa bunu söyler.
-`widget/` klasöründeki iPhone widget'ı (Claude uygulaması için) yemek ve suyu kendi içinde kaydeder, bağlantısı açılınca
-kayıtları uygulamaya aktarır. Aynı kayıt iki kez yazılmaz.
+`widget/` klasöründeki iPhone widget'ı (Claude uygulaması için) o günün antrenmanını, kolay menünün öğünlerini, saati gelen
+takviyeyi ve "Bugün/Yarın neredesin?" seçimini gösterir; hepsi tek dokunuşla işaretlenir. Ofis seçilince salon kısalır, öğle yemekhaneye
+döner. "Başka" plan dışı yiyecekleri, salon adına dokunmak o günün hareketlerini açar. Kayıtlar widget'ta durur; Foto ya da Yaz
+bağlantısı açılınca uygulamaya aktarılır, aynı kayıt iki kez yazılmaz. Menü, kalori ve program başlangıcı `widget.js`'in
+başındaki sabitlerdedir; uygulamada menüyü değiştirirsen widget bunu bilmez.
 
 ### Makrolar ve hedefler
 - Mifflin-St Jeor ile günlük harcama; amaca göre kalori hedefi (hızlı/yavaş kilo verme, koruma, alma).

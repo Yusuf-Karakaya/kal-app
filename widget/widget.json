@@ -1,1 +1,26 @@
-{"skill": "f20da9d1.a58cfc15", "harness": "1.1", "name": "Kal hızlı giriş", "prompt": "Bu işlemleri kolaylıkla girebilmem için widget ekle. Tek dokunuşla açma değil de widget'tan yediklerimi girebileyim ya da tek dokunuşta fotoğraf kısmını açabileyim.", "look": {"level": 3, "style": "Water glass and plates", "idea": "What was logged here today, and one-tap foods", "hero": "Calories logged here today, beside a glass that fills", "archetype": "board", "palette": "leaf green and water blue", "type": "rounded, hero 28"}, "hosts": [], "location": false, "settings": [], "connector": null, "updates": [{"kind": "clock", "origin": "inferred", "every": 360}]}
+{
+ "skill": "97be1c24.3507dbf4",
+ "harness": "1.1",
+ "name": "Kal hızlı giriş",
+ "prompt": "Bu işlemleri kolaylıkla girebilmem için widget ekle: tek dokunuşla açma değil de widget'tan yediklerimi girebileyim ya da fotoğraf kısmını açabileyim. Güzel, en iyi ve en efektif widget olsun: o gün yapacağım program, plandaki öğünler, kullandığım takviyeler ve ertesi gün ofise gidip gitmeyeceğim de olsun.",
+ "look": {
+  "level": 3,
+  "style": "White day card",
+  "idea": "Today's training, meals to tick, what comes next",
+  "hero": "Calories eaten of the plan, over a bar with one part for each meal",
+  "archetype": "tiles",
+  "palette": "white, ink, leaf green, water blue",
+  "type": "rounded, hero 28"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 360
+  }
+ ]
+}
