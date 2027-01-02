@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  Data, fsConnected, FOOD_BY_ID, MEALS, MEAL_ORDER, Meal, ParseResult, addDays, addDrink, addFoodEntry, addParsedItems, addWater,
+  Data, FsSyncer, fsNote, FOOD_BY_ID, MEALS, MEAL_ORDER, Meal, ParseResult, addDays, addDrink, addFoodEntry, addParsedItems, addWater,
   copyMeal, dailyInsights, fmt, fmt1, guessMeal, hhmm, learnFood, logStreak, mealTotals, moveEntry, parseMealText,
   recentFoods, removeEntry, scaleEntry, sumItems, totals, waterGoalOn, waterStreak,
   goalsOn, fatsecretUrl, parseFatsecret,
@@ -18,16 +18,18 @@ interface Props {
   dayKey: string;
   commit: (next: Data, msg?: string) => void;
   onSync: () => void;
-  onOpen: (tab: 'workout' | 'plan') => void;
+  onOpen: (tab: 'workout' | 'plan' | 'settings') => void;
   syncing: boolean;
+  syncError: FsSyncer['error'];
 }
 
 const MEAL_OPTIONS = MEAL_ORDER.map((m) => ({ value: m, label: MEALS[m] }));
 const DRINKS = ['cay', 'filtre-kahve', 'turk-kahvesi', 'ayran', 'sut', 'portakal-suyu', 'kola', 'zero-kola'];
 const EMPTY: ParseResult = { items: [], unknown: [], unknownItems: [] };
 
-export default function TodayScreen({ data, dayKey, commit, onSync, onOpen, syncing }: Props) {
+export default function TodayScreen({ data, dayKey, commit, onSync, onOpen, syncing, syncError }: Props) {
   const c = useTheme();
+  const fs = fsNote(data, syncError, dayKey);
   const t = totals(data, dayKey);
   const g = goalsOn(data, dayKey);
   const day = data.days[dayKey] ?? { food: [], water: [] };
@@ -123,6 +125,19 @@ export default function TodayScreen({ data, dayKey, commit, onSync, onOpen, sync
 
       <MacroBars values={t} goals={g} />
 
+      {fs && (
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text accessibilityRole={fs.warn ? 'alert' : undefined} style={{ color: fs.warn ? c.over : c.text, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fs.text}</Text>
+              {fs.at ? <Text style={{ color: c.muted, fontSize: 12, fontVariant: ['tabular-nums'] }}>{fs.at}</Text> : null}
+              <FsAttribution />
+            </View>
+            <Btn kind="ghost" label={fs.go === 'card' ? 'Bağlantıya bak' : syncing ? 'Alınıyor…' : 'Şimdi al'} onPress={fs.go === 'card' ? () => onOpen('settings') : onSync} />
+          </View>
+        </Card>
+      )}
+
       {dayKey === todayKey() && <DayCard data={data} commit={commit} open={onOpen} />}
 
       <QuickCard data={data} dayKey={dayKey} commit={commit} />
@@ -150,12 +165,6 @@ export default function TodayScreen({ data, dayKey, commit, onSync, onOpen, sync
           <Btn kind="ghost" label="Fotoğraf" onPress={() => setScan('camera')} style={{ flex: 1 }} />
           <Btn kind="ghost" label="Galeri" onPress={() => setScan('library')} style={{ flex: 1 }} />
         </View>
-        {fsConnected(data) && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <Btn kind="ghost" label={syncing ? 'FatSecret okunuyor…' : "FatSecret'ten al"} onPress={onSync} />
-            <FsAttribution />
-          </View>
-        )}
         <Segmented options={MEAL_OPTIONS} value={meal} onChange={(m) => { setMeal(m); setMealPinned(true); }} />
 
         {(parsed.items.length > 0 || parsed.unknownItems.length > 0) && (

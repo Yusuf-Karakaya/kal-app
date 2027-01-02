@@ -2,45 +2,35 @@
 'use strict';
 const FS_DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/Yusuf-Karakaya/kal-app/tree/main/worker';
 const FS_ATTR = '<a class="fs-attr" href="https://platform.fatsecret.com" target="_blank" rel="noopener noreferrer">Powered by fatsecret Platform API</a>';
-const FS_EVERY = 10 * 60000;
-let fsBusy = false;
+let fsBusy = false; // bağlanma adımları sürerken
 let fsMsg = '';
-let fsTried = 0;
 // Tek dosyalık sürüm (claude.ai sayfası) dış sunucuya bağlanamaz
 const fsPossible = () => !!document.querySelector('link[rel=manifest]');
 
-async function fsSync(manual) {
-  if (!K.fsConnected(data) || fsBusy || !fsPossible()) return;
-  if (!manual && (Date.now() - Math.max(fsTried, data.fs.last || 0) < FS_EVERY || navigator.onLine === false)) return;
-  fsBusy = true;
-  fsTried = Date.now();
-  fsMsg = '';
-  renderFs();
-  try {
-    const snap = manual ? { ...data, fs: { ...data.fs, synced: {} } } : data;
-    const days = await K.fsFetch(snap);
-    if (!data.fs || data.fs.token !== snap.fs.token) return; // bu arada bağlantı kesildi
-    const r = K.applyFsDays(data, days);
-    commit(r.data, r.added ? `FatSecret'ten ${r.added} kayıt alındı` : manual ? 'FatSecret ile güncel' : undefined);
-  } catch (e) {
-    fsMsg = e.message;
-    if (e.code === 'token' && data.fs) { const { token: _t, ...rest } = data.fs; commit({ ...data, fs: rest }); }
-    if (manual) toast(e.message);
-  } finally {
-    fsBusy = false;
-    renderFs();
-  }
-}
+/** Açılışta ve uygulamaya dönünce hemen, açık kaldıkça dakikada bir kendiliğinden bakar (zamanlama: core/fatsecret.ts) */
+const fsAuto = window.KalCore.fsSyncer({
+  get: () => data,
+  set: (next, changed) => { if (changed) commit(next); else { data = next; save(); } },
+  state: () => renderFs(),
+  done: (added, why) => {
+    if (added) toast(`FatSecret'ten ${added} kayıt alındı`);
+    else if (why === 'hand') toast('FatSecret\'te yeni kayıt yok');
+  },
+  online: () => navigator.onLine !== false,
+});
+const fsWake = () => { if (fsPossible() && document.visibilityState === 'visible') fsAuto.wake(); };
 
 function fsCardHtml() {
   const f = data.fs;
-  const msg = fsMsg ? `<p class="gp-note warn" role="alert">${esc(fsMsg)}</p>` : '';
+  const err = fsMsg || (fsAuto.error && fsAuto.error.text) || '';
+  const msg = err ? `<p class="gp-note warn" role="alert">${esc(err)}</p>` : '';
   if (!fsPossible()) return '<h2>FatSecret</h2><p class="hint">Bu sayfa dış sunuculara bağlanamıyor. FatSecret bağlantısı ana ekrana eklediğin GitHub sürümünde çalışır: <b>yusuf-karakaya.github.io/kal-app</b></p>';
   if (K.fsConnected(data)) {
     const last = f.last ? new Date(f.last).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'henüz yok';
     return `<div class="card-head"><h2>FatSecret</h2><span class="fs-on">Bağlı</span></div>
-      <p class="hint">FatSecret'e yazdıkların uygulama açıldıkça buraya gelir. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır. Son eşitleme: ${esc(last)} · ${fmt(K.fsCount(data))} kayıt.</p>${msg}
-      <button type="button" class="btn full" id="fsNow" ${fsBusy ? 'disabled' : ''}>${fsBusy ? 'Alınıyor…' : 'Şimdi eşitle'}</button>
+      <p class="hint">FatSecret'e yazdıkların kendiliğinden gelir: Kal'ı açınca hemen, açık kaldıkça dakikada bir bakılır. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır. Son bakış: ${esc(last)} · ${fmt(K.fsCount(data))} kayıt.</p>${msg}
+      ${K.fsEmpty(data) ? '<p class="gp-note warn">Son iki haftada hiç kayıt gelmedi. FatSecret uygulamasında hangi hesapla giriş yaptığına bak. Burada izin verdiğin hesap değilse bağlantıyı kes ve o hesapla yeniden izin ver.</p>' : ''}
+      <button type="button" class="btn full" id="fsNow" ${fsAuto.busy ? 'disabled' : ''}>${fsAuto.busy ? 'Alınıyor…' : 'Şimdi eşitle'}</button>
       <button type="button" class="btn ghost small" id="fsOff">Bağlantıyı kes</button>
       <p class="hint">${FS_ATTR}</p>`;
   }
@@ -51,6 +41,10 @@ function fsCardHtml() {
       <button type="button" class="btn ${K.fsStale(f) ? 'full' : 'ghost small'}" id="fsRenew" ${fsBusy ? 'disabled' : ''}>${fsBusy ? 'Alınıyor…' : 'Yeni izin bağlantısı al'}</button>
       <form class="inline-form" id="fsCodeForm"><input type="text" id="fsCode" inputmode="numeric" autocomplete="off" placeholder="Onay kodu" aria-label="Onay kodu" /><button type="submit" class="btn" ${fsBusy ? 'disabled' : ''}>Bağla</button></form>
       <button type="button" class="btn ghost small" id="fsReset">Baştan başla</button>`;
+  if (f && f.lost && f.url && f.code) return `<h2>FatSecret</h2>
+      <p class="hint">FatSecret'teki iznin geçersiz olmuş, yeni kayıtlar gelmiyor. Kurulum duruyor; yalnızca yeniden izin vermen yeterli.</p>${msg}
+      <button type="button" class="btn full" id="fsRenew" ${fsBusy ? 'disabled' : ''}>${fsBusy ? 'Hazırlanıyor…' : 'Yeniden bağlan'}</button>
+      <button type="button" class="btn ghost small" id="fsSetup">Kurulumu baştan yap</button>`;
   const code = f?.code || '';
   return `<h2>FatSecret</h2>
     <p class="hint">FatSecret uygulamasına yazdığın yemekler, kalori ve makrolarıyla günlüğüne aktarılır. Bir kez kurulur, ücretsizdir.</p>${msg}
@@ -64,14 +58,21 @@ function fsCardHtml() {
     <p class="hint">Anahtarlar yalnızca senin Cloudflare hesabında durur; bu uygulamaya ya da koda yazılmaz. Aracı hiçbir kaydı saklamaz.</p>`;
 }
 
+/** Değişmediyse dokunmaz ki odak ve basılı düğme bozulmasın */
+function fsPaint(el, html) { if (el.fsHtml !== html) { el.innerHTML = html; el.fsHtml = html; } }
 function renderFs() {
-  const card = $('#fsCard');
   const keep = ['#fsUrl', '#fsCode'].map((id) => [id, $(id)?.value, document.activeElement === $(id)]);
-  card.innerHTML = fsCardHtml();
+  fsPaint($('#fsCard'), fsCardHtml());
   for (const [id, v, focus] of keep) if (v && $(id)) { $(id).value = v; if (focus) $(id).focus(); }
-  const t = $('#fsToday');
-  t.hidden = !K.fsConnected(data) || !fsPossible();
-  t.innerHTML = t.hidden ? '' : `<button type="button" class="btn ghost small" id="fsTodayBtn" ${fsBusy ? 'disabled' : ''}>${fsBusy ? 'FatSecret okunuyor…' : 'FatSecret\'ten al'}</button>${FS_ATTR}`;
+  renderFsToday();
+}
+/** Bugün: kaç kayıt geldi, en son ne zaman bakıldı, sorun varsa ne */
+function renderFsToday() {
+  const el = $('#fsToday');
+  const n = fsPossible() ? K.fsNote(data, fsAuto.error, viewKey) : null;
+  el.hidden = !n;
+  fsPaint(el, !n ? '' : `<p class="fs-note${n.warn ? ' warn' : ''}" role="status">${esc(n.text)}${n.at ? `<small>${esc(n.at)}</small>` : ''}<small>${FS_ATTR}</small></p>
+    <button type="button" class="btn ghost small" data-fs="${n.go}" ${n.go === 'now' && fsAuto.busy ? 'disabled' : ''}>${n.go === 'card' ? 'Bağlantıya bak' : fsAuto.busy ? 'Alınıyor…' : 'Şimdi al'}</button>`);
 }
 
 async function fsStep(fn) {
@@ -98,8 +99,9 @@ function bindFs() {
       if (!code) { $('#fsCode').focus(); return; }
       fsStep(async () => {
         const link = await K.fsFinish(data.fs, code);
+        fsAuto.error = null;
         commit({ ...data, fs: link }, 'FatSecret bağlandı');
-      }).then(() => fsSync(true));
+      }).then(() => { if (K.fsConnected(data)) fsAuto.sync('hand'); });
     }
   });
   card.addEventListener('change', (e) => {
@@ -115,19 +117,27 @@ function bindFs() {
         toast('Kod seçildi, kopyala');
       }
     } else if (id === 'fsRenew') {
-      $('#fsCode').value = '';
+      if ($('#fsCode')) $('#fsCode').value = '';
       fsStep(async () => { const link = await K.fsStart(data.fs); commit({ ...data, fs: link }, 'Yeni bağlantı hazır, şimdi izin ver'); });
-    } else if (id === 'fsNow') fsSync(true);
+    } else if (id === 'fsNow') fsAuto.sync('hand');
+    else if (id === 'fsSetup') { const { lost: _l, ...rest } = data.fs; fsAuto.error = null; commit({ ...data, fs: rest }); renderFs(); }
     else if (id === 'fsReset') { const { state: _s, authUrl: _a, askedAt: _t, ...rest } = data.fs; fsMsg = ''; commit({ ...data, fs: rest }); renderFs(); }
     else if (id === 'fsOff') {
       if (!(await askConfirm('FatSecret bağlantısı kesilsin mi? Aktarılmış kayıtlar günlüğünde kalır.', 'Bağlantıyı kes'))) return;
       const { token: _t, last: _l, synced: _y, ...rest } = data.fs;
       fsMsg = '';
+      fsAuto.error = null;
       commit({ ...data, fs: rest }, 'Bağlantı kesildi');
       renderFs();
     }
   });
-  $('#fsToday').addEventListener('click', (e) => { if (e.target.closest('#fsTodayBtn')) fsSync(true); });
+  $('#fsToday').addEventListener('click', (e) => {
+    const go = e.target.closest('[data-fs]')?.dataset.fs;
+    if (go === 'now') fsAuto.sync('hand');
+    else if (go === 'card') { switchTab('settings'); card.scrollIntoView({ block: 'start' }); }
+  });
   renderFs();
-  setInterval(() => { if (document.visibilityState === 'visible') fsSync(); }, FS_EVERY);
+  // iPhone ana ekran uygulamasında dönüş her zaman aynı olayla bildirilmiyor; art arda gelenler tek bakışa iner
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') fsAuto.stop(); else fsWake(); });
+  for (const ev of ['pageshow', 'focus', 'online']) window.addEventListener(ev, fsWake);
 }

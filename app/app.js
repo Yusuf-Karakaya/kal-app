@@ -332,6 +332,7 @@ function renderToday() {
   renderRecent();
   renderStreaks();
   renderLog(t);
+  renderFsToday();
 }
 
 /* ================== Çizim: İlerleme ================== */
@@ -1588,7 +1589,6 @@ function bindEvents() {
       render();
       checkReminders();
       if (!mealPinned && !$('#mealText').value) { mealSel = K.guessMeal(); renderMealSeg(); }
-      fsSync();
     }
   });
 }
@@ -1723,8 +1723,10 @@ async function init() {
   bindFs();
   bindMyFoods();
   renderDrinks();
+  const started = K.autoStartProgram(data); // uygulamayı önceden kullananda bir kez
+  if (started) { data = started; save(); }
   render();
-  fsSync();
+  fsWake();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && document.querySelector('link[rel=manifest]')) {
     try {

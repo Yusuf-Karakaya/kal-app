@@ -36,6 +36,8 @@ export interface FsLink {
   last?: number;
   /** Burada silinen kayıtlar geri gelmesin */
   skip?: string[];
+  /** FatSecret onayı geçersiz olmuş: yeniden bağlanana kadar ekranda söylenir */
+  lost?: boolean;
 }
 
 export interface WaterEntry {
@@ -147,6 +149,10 @@ export interface Data {
   gymDay?: Record<string, 'A' | 'B' | 'C' | 'hA' | 'hB' | 'hC' | 'off'>;
   /** Program tanıtım kartı kapatıldı */
   gymHide?: boolean;
+  /** Program kendiliğinden başlamasın, yalnızca sorulsun: yeni kurulum ya da zaten bir kez başlatılmış (bkz. start.ts) */
+  gymAsk?: boolean;
+  /** Program kendiliğinden başladı: tarih ve geri almak için önceki hâl; kullanıcı görünce kalkar */
+  gymAuto?: { at: string; menu: 'easy' | 'classic'; focus?: 'balanced' | 'upper'; gyms?: Activity[] };
   /** Tarih -> o gün kısa (true) ya da tam (false) sürüm; yoksa ofis gününde kısa */
   gymShort?: Record<string, boolean>;
   /** Asıl hareket -> seçilen alternatif */
@@ -228,6 +234,7 @@ export function migrate(raw: unknown): Data {
     measures: d.measures ?? {},
     activities: d.activities ?? base.activities,
     activityLog: d.activityLog ?? {},
+    ...(Object.keys(d).length ? {} : { gymAsk: true }),
   };
 }
 

@@ -720,8 +720,13 @@ textarea:focus { outline: 2px solid var(--leaf); outline-offset: 0; border-color
 .fs-steps a, .fs-attr { color: var(--leaf); }
 .fs-steps code { background: var(--sunk); padding: 3px 6px; border-radius: 6px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .fs-attr { font-size: .8rem; }
-.fs-today { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.fs-today { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 12px; }
 .fs-today[hidden] { display: none; }
+.fs-today .btn { flex: none; }
+.fs-note { margin: 0; font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fs-note.warn { color: var(--over); }
+.fs-note small { display: block; margin-top: 2px; font-size: .76rem; font-weight: 400; color: var(--muted); }
+.fs-note .fs-attr { font-size: inherit; }
 .pl-steps.fs-steps li { grid-template-columns: 18px 1fr; }
 .pl-steps.fs-steps li > b { color: var(--leaf); }
 #fsCard .btn.small:not(#fsCopy) { margin-top: 10px; }

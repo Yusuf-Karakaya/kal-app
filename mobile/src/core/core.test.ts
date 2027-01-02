@@ -1121,6 +1121,129 @@ test('FatSecret: bağlanma akışı ve hata metinleri', async () => {
   assert.deepEqual(Object.keys(days), [tdk()]);
 });
 
+import { fsDay, fsEmpty, fsNote, fsSyncer } from './index';
+
+/** Sahte aracı: günlük değiştirilebilir, saat elle ilerler */
+function fsBench(extra: Record<string, unknown> = {}) {
+  const b = {
+    data: { ...structuredClone(DEFAULT_DATA), fs: { url: 'https://a.workers.dev', code: 'kod', token: 't', synced: {}, ...extra } } as any,
+    diary: {} as Record<string, { id: string; kcal: number }[]>, asked: [] as number[][], clock: Date.now(), reply: null as null | (() => Promise<Response>),
+    renders: 0, added: [] as number[], up: true,
+  };
+  const s = fsSyncer({
+    get: () => b.data, set: (d, changed) => { b.data = d; if (changed) b.renders++; }, state: () => {}, done: (n) => b.added.push(n), online: () => b.up, now: () => b.clock,
+    fetch: (async (_u: string, init: any) => {
+      if (init.method !== 'POST') return new Response('{"app":"kal-fatsecret","ready":true,"missing":[]}');
+      if (b.reply) return b.reply();
+      const { days } = JSON.parse(init.body);
+      b.asked.push(days);
+      return new Response(JSON.stringify({ days: Object.fromEntries(days.map((x: number) => [x, b.diary[fsKeyOf(x)] ?? []])) }));
+    }) as unknown as typeof fetch,
+  });
+  return { b, s, kcal: () => totE(b.data, tdk()).cal };
+}
+
+test('FatSecret: yeni kayıt dönüşte ve açık kaldıkça kendiliğinden gelir', async () => {
+  const { b, s, kcal } = fsBench();
+  const t = tdk();
+  b.diary[t] = [{ id: '1', kcal: 150 }];
+  await s.sync('wake');
+  assert.equal(kcal(), 150);
+  assert.deepEqual(b.asked.map((x) => x.length), [1, 13], 'önce bugün, sonra eski günler');
+  // İki dakika sonra dönünce: yalnızca bugün okunur, yeni kayıt gelir (eskiden 10 dakika bekliyordu)
+  b.diary[t].push({ id: '2', kcal: 520 });
+  b.clock += 120000;
+  await s.sync('wake');
+  assert.equal(kcal(), 670);
+  assert.deepEqual(b.asked.slice(2).map((x) => x.length), [1]);
+  // Değişiklik yoksa ekran yeniden çizilmez
+  const r = b.renders;
+  b.clock += 60000;
+  await s.sync('tick');
+  assert.equal(b.renders, r);
+  assert.equal(b.data.fs.last, b.clock);
+  // Art arda gelen olaylar tek bakışa iner, düğme beklemez
+  const n = b.asked.length;
+  await s.sync('wake'); await s.sync('tick');
+  assert.equal(b.asked.length, n);
+  await s.sync('hand');
+  assert.ok(b.asked.length > n);
+  // Dün on dakikada bir
+  b.clock += 11 * 60000;
+  const m = b.asked.length;
+  await s.sync('tick');
+  assert.deepEqual(b.asked.slice(m).flat(), [fsDayInt(t), fsDayInt(adk(t, -1))]);
+  // Çevrimdışıyken istek atılmaz
+  b.up = false; b.clock += 60000;
+  await s.sync('wake');
+  assert.equal(b.asked.length, m + 2);
+});
+
+test('FatSecret: yarım kalan istek dönüşteki bakışı engellemez, geç gelen eski yanıt yok sayılır', async () => {
+  const { b, s, kcal } = fsBench();
+  let release: (r: Response) => void = () => {};
+  b.reply = () => new Promise<Response>((ok) => { release = ok; });
+  const old = s.sync('wake');
+  b.reply = null;
+  b.diary[tdk()] = [{ id: '1', kcal: 300 }];
+  b.clock += 60000;
+  await s.sync('wake');
+  assert.equal(kcal(), 300);
+  release(new Response(JSON.stringify({ days: { [fsDayInt(tdk())]: [] } })));
+  await old;
+  assert.equal(kcal(), 300, 'eski boş yanıt yeni kaydı silmez');
+  assert.equal(s.busy, false);
+});
+
+test('FatSecret: hatalarda ne olduğu söylenir ve kendiliğinden toparlanır', async () => {
+  const { b, s, kcal } = fsBench();
+  const bad = (code: string, status = 502) => async () => new Response(JSON.stringify({ error: code }), { status });
+  b.diary[tdk()] = [{ id: '1', kcal: 300 }];
+  b.reply = bad('fatsecret');
+  await s.sync('wake');
+  assert.match(fsNote(b.data, s.error)!.text, /kendiliğinden yeniden dener/);
+  b.reply = null; b.clock += 60000;
+  await s.sync('tick');
+  assert.equal(kcal(), 300);
+  assert.equal(s.error, null);
+  assert.equal(fsNote(b.data, s.error)!.text, 'FatSecret: 1 kayıt, 300 kcal');
+  assert.match(fsNote(b.data, s.error)!.at!, /^Son bakış \d\d:\d\d$/);
+  assert.match(fsNote({ ...b.data, fs: { ...b.data.fs, last: b.clock - 3 * 86400000 } }, null)!.at!, /^Son bakış \d+ \S+ \d\d:\d\d$/);
+  // Çok sık istek: ara verilir, düğme yine dener
+  b.reply = bad('limit', 429); b.clock += 60000;
+  await s.sync('tick');
+  b.reply = null; b.clock += 60000;
+  const n = b.asked.length;
+  await s.sync('tick'); await s.sync('wake');
+  assert.equal(b.asked.length, n);
+  b.clock += 31 * 60000;
+  await s.sync('tick');
+  assert.ok(b.asked.length > n && s.error === null);
+  // İzin geçersiz: kayıtlar kalır, bağlantının koptuğu söylenir; yeniden bağlanınca düzelir
+  b.reply = bad('token', 401); b.clock += 60000;
+  await s.sync('tick');
+  assert.equal(kcal(), 300);
+  assert.equal(b.data.fs.token, undefined);
+  assert.deepEqual([fsNote(b.data, s.error)!.go, fsNote(b.data, s.error)!.warn], ['card', true]);
+  const link = await fsFinish({ ...b.data.fs, state: 's' }, '1', (async () => new Response('{"token":"yeni"}')) as unknown as typeof fetch);
+  assert.equal(link.lost, undefined);
+});
+
+test('FatSecret: hiç kayıt gelmiyorsa başka hesap olasılığı söylenir', async () => {
+  const { b, s } = fsBench();
+  assert.equal(fsNote(structuredClone(DEFAULT_DATA), null), null);
+  assert.equal(fsEmpty(b.data), false, 'henüz bakılmadı');
+  await s.sync('wake');
+  assert.equal(fsEmpty(b.data), true);
+  assert.match(fsNote(b.data, s.error)!.text, /başka bir hesap/);
+  b.diary[adk(tdk(), -3)] = [{ id: '5', kcal: 90 }];
+  await s.sync('hand');
+  assert.equal(fsEmpty(b.data), false);
+  assert.match(fsNote(b.data, null)!.text, /bugün kayıt yok/);
+  assert.deepEqual(fsDay(b.data, adk(tdk(), -3)), { n: 1, kcal: 90 });
+  s.wake(); s.stop(); // zamanlayıcı açık kalmaz
+});
+
 /* ---------- tek dokunuşla öğün ---------- */
 import { applyQuickMeal, missingMeals, quickMeals, roughMeals, suggestMeal, undoQuickMeal, addFoodEntry as addFE, planEaten as plE, parseQuickLink as pql } from './index';
 
@@ -1516,6 +1639,46 @@ test('widget: plan öğünü, antrenman, takviye ve ofis seçimi aktarılır', (
   const tue = new Date(2027, 0, 12, 21, 0).getTime();
   const bas = awl(d, `${(tue - 9e6).toString(36)}.${(tue - 6e5).toString(36)}~salon~1`, tue).data;
   assert.ok(aOn2(bas, '2027-01-12').every((a) => ad3(bas, '2027-01-12', a.id)));
+});
+
+/* ---------- programın kendiliğinden başlaması ---------- */
+import { autoProgramNote, autoStartProgram, focusOn as fOn, isEasyMenu as easyM, migrate as mig, okAutoProgram, undoAutoProgram, gymPhase as gph, gymSlotOf as gso, shoppingText as shopT } from './index';
+
+test('program: önceden kullananda bir kez kendiliğinden başlar, geri alınır, yeni kurana sorulur', () => {
+  const sat = '2027-01-02', mon = '2027-01-04';
+  const gymAct = { id: 'g1', name: 'Salon', type: 'gym' as const, day: 2, minutes: 60 };
+  const ball = { id: 'b1', name: 'Basketbol', type: 'basketball' as const, day: 1, minutes: 90 };
+  const old = mig({ days: { '2026-12-30': { food: [], water: [] } }, programFocus: 'upper', activities: [ball, gymAct], activityLog: { '2026-12-30': { g1: true } } });
+  const d = autoStartProgram(old, sat)!;
+  assert.deepEqual([d.programFocus, d.gymStart, easyM(d)], ['gym', mon, true]);
+  assert.deepEqual([fOn(d, sat), fOn(d, '2027-01-03'), fOn(d, mon)], ['upper', 'upper', 'gym'], 'Pazartesiye kadar eski program sürer');
+  assert.equal(gso(d, sat), 'off');
+  const tue = autoStartProgram(old, '2027-01-05')!;
+  assert.deepEqual([tue.gymStart, fOn(tue, mon), fOn(tue, '2027-01-05')], [mon, 'upper', 'gym'], 'hafta başladıysa bugünden itibaren');
+  assert.equal(gso(d, mon), 'A');
+  assert.equal(gph(d, mon).week, 1);
+  assert.match(shopT(d, mon), /./);
+  const n = autoProgramNote(d, sat)!;
+  assert.match(n.title, /4 Ocak Pazartesi başlıyor/);
+  assert.match(n.text, /Pazartesi, Perşembe ve Cumartesi/);
+  assert.match(autoProgramNote(d, mon)!.title, /başladı/);
+  assert.equal(autoProgramNote(d, '2027-01-11'), null, 'ilk hafta bitince kalkar');
+  assert.equal(autoStartProgram(d, mon), null);
+  // Tamam: not kalkar, program sürer; sonra başka programa geçilirse yeniden kendiliğinden başlamaz
+  const ok = okAutoProgram(d);
+  assert.deepEqual([autoProgramNote(ok, sat), ok.programFocus], [null, 'gym']);
+  assert.equal(autoStartProgram({ ...ok, programFocus: 'upper' }, mon), null);
+  // Geri al: önceki program, menü ve salon aktivitesi döner; geçmişte çift kayıt kalmaz
+  const back = undoAutoProgram(d, sat);
+  assert.deepEqual([back.programFocus, easyM(back), back.gymStart, back.gymAuto, back.gymHide], ['upper', false, undefined, undefined, true]);
+  assert.deepEqual(back.activities!.map((a) => a.id).sort(), ['b1', 'g1']);
+  assert.deepEqual(back.extraActivities, {});
+  assert.equal(autoStartProgram(back, mon), null);
+  // Yeni kurulum, "Şimdi değil" diyen ve programı daha önce bırakan
+  assert.equal(autoStartProgram(mig({}), sat), null);
+  assert.equal(autoStartProgram(mig(JSON.parse(JSON.stringify(mig({})))), sat), null, 'kaydedilip yeniden okunan yeni kurulum');
+  assert.equal(autoStartProgram({ ...old, gymHide: true }, sat), null);
+  assert.equal(autoStartProgram({ ...old, gymStart: '2026-11-02' }, sat), null);
 });
 
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

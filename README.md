@@ -80,7 +80,10 @@ API anahtarı yedeğe girmez; mobilde telefonun güvenli deposunda durur.
 FatSecret uygulamasına yazdığın yemekler kalori ve makrolarıyla günlüğe aktarılır. Ayarlar → **FatSecret** bölümündeki adımlarla
 bir kez kurulur; anahtarlar kendi ücretsiz Cloudflare hesabında duran küçük aracıda kalır (bkz. [`worker/`](worker/README.md)).
 
-- Bağlanınca son 14 gün, sonra uygulama açıldıkça bugün ve dün okunur. **FatSecret'ten al** ile hemen de alınır.
+- Bağlanınca son 14 gün okunur. Sonrası kendiliğinden gelir: Kal açılınca ya da Kal'a dönünce hemen, 15 saniye sonra bir kez daha,
+  açık kaldıkça dakikada bir. Kal kapalıyken okunamaz (iPhone ana ekran uygulamalarını arka planda çalıştırmaz).
+- **Bugün** sekmesinde, kalori halkasının altında kaç kayıt geldiği ve son bakış saati yazar; **Şimdi al** ile beklemeden bakılır.
+  Ulaşılamazsa, izin geçersiz olursa ya da iki hafta hiç kayıt gelmezse (başka hesap açık olabilir) orada söylenir.
 - FatSecret'te düzeltilen ya da silinen kayıt burada da düzelir. Burada değiştirdiğin porsiyon ve öğün korunur, sildiğin geri gelmez.
 - Aynı yemeği iki uygulamaya da yazma; iki kez sayılır.
 - Bağlantı bilgileri yedeğe girmez. FatSecret kuralı gereği aktarılan günler her gün yeniden okunur.
@@ -138,6 +141,8 @@ başındaki sabitlerdedir; uygulamada menüyü değiştirirsen widget bunu bilme
   salon antrenmanı kısa sürüme geçer. "Tam antrenman yapacağım" ve "Salonu başka güne al" ile değiştirilir.
 
 ### Salon programı (Antrenman sekmesi)
+- Kal'ı önceden kullanıyorsan program ve kolay menü bir kez kendiliğinden kurulur (Perşembe ve sonrasında gelecek Pazartesi için);
+  Bugün sekmesindeki karttan **Eski programa dön** ile geri alınır. Yeni kurulumda yalnızca sorulur.
 - 8 haftalık, haftada 3 gün (2–4 seçilebilir): **A** göğüs ve sırt (bacak yok), **B** tendon, omuz ve sırt + 2 set RDL,
   **C** tendon, üst vücut ve kol + 2 set yavaş leg press. Üst vücut ağırlıklı; bacak koruma düzeyinde. Kilo verirken kası ve kuvveti korumak için kurulmuştur.
 - 1. hafta alışma (2 set), 5. hafta hafif, diğerleri yükleme. Basketbol gibi bir aktiviteden önceki güne bacaksız seans gelir.
@@ -309,6 +314,8 @@ mobile/
     gym.ts                   salon programı: seanslar, dönemler, ağırlık önerisi
     tendon.ts                tendon hareketleri, haftalık doz, bekleme sayacının akışı, kaynaklar
     workout.ts               Kettlebell Haftası programı ve antrenman takibi
+    start.ts                 programın ve kolay menünün birlikte başlaması, kendiliğinden başlatma ve geri alma
+    fatsecret.ts             FatSecret günlüğünü alma ve kendiliğinden eşitleme (web ve mobil ortak)
     body.ts                  kas haritası, vücut kompozisyonu, vücut prototipi (SVG)
     core.test.ts             testler: npm run test:core
   App.tsx                    sekmeler, veri akışı, bildirim butonlarının işlenmesi
@@ -319,6 +326,11 @@ mobile/
 app/
   core.js                    çekirdeğin derlenmiş hali (elle düzenlenmez)
   index.html, app.js, day.js, hold.js (bekleme sayacı), goal.js, quick.js, scan.js, fs.js, style.css, sw.js
+tools/checks/                tarayıcıda çalışan denetimler (Playwright ister)
+  app.mjs                    bütün sekmeler, kayıt akışı, antrenman, tek dosyalık sürüm, internetsiz açılış
+  fatsecret.mjs              FatSecret kaydı kendiliğinden geliyor mu (gerçek aracı kodu + sahte FatSecret)
+  start.mjs                  programın kendiliğinden başlaması ve geri alınması
+  mobile.mjs <klasör>        telefon uygulamasının `npx expo export --platform web` çıktısı
 ```
 
 Barkod ve etiket okuma kitaplıkları `app/vendor/` içindedir; `cd tools/scan-lib && npm install && npm run build` ile yeniden üretilir.
@@ -326,7 +338,8 @@ Yazıyı PP-OCRv6 modeli (PaddleOCR, Apache-2.0) ONNX Runtime Web (MIT) üzerind
 çevirip sınayan kısım `mobile/src/core/label.ts` içindedir.
 
 Çekirdekte bir değişiklik yaptıktan sonra `cd mobile && npm run test:core && npm run build:web`
-çalıştırarak testleri koştur ve web sürümünü güncelle.
+çalıştırarak testleri koştur ve web sürümünü güncelle; sonra `node tools/checks/app.mjs`, `fatsecret.mjs` ve `start.mjs` ile denetle.
+Yayınlamadan önce `app/sw.js` içindeki `CACHE` sürümünü bir artır.
 
 ## Web uygulaması (PWA)
 

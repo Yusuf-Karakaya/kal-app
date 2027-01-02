@@ -1,11 +1,11 @@
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Data, FsError, addWater, applyFsDays, dateKey, dayLabel, fsConnected, fsFetch, keyToDate, loadData, saveData, todayKey } from './src/data';
+import { Data, FsSyncer, addWater, autoStartProgram, dateKey, dayLabel, fsSyncer, keyToDate, loadData, saveData, todayKey } from './src/data';
 import { hasPermission, requestPermission, reschedule, sendTest, setupNotifications } from './src/notifications';
 import BodyScreen from './src/screens/BodyScreen';
 import PlanScreen from './src/screens/PlanScreen';
@@ -37,48 +37,37 @@ export default function App() {
   const [restTimer, setRestTimer] = useState<RestTimer | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const say = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 2400);
+  }, []);
   // Her değişiklikte kaydet ve bildirimleri yeniden planla
   const commit = useCallback((next: Data, msg?: string) => {
     dataRef.current = next;
     setData(next);
     saveData(next).catch(() => {});
     reschedule(next);
-    if (msg) {
-      setToast(msg);
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => setToast(''), 2400);
-    }
-  }, []);
+    if (msg) say(msg);
+  }, [say]);
 
-  // FatSecret günlüğü: açılışta ve uygulamaya dönünce, en çok 10 dakikada bir
-  const syncing = useRef(false);
-  const syncTried = useRef(0);
-  const [syncBusy, setSyncBusy] = useState(false);
-  const [syncError, setSyncError] = useState('');
-  const sync = useCallback(async (manual?: boolean) => {
-    const cur = dataRef.current;
-    if (!cur || !cur.fs || !fsConnected(cur) || syncing.current) return;
-    if (!manual && Date.now() - Math.max(syncTried.current, cur.fs.last ?? 0) < 600000) return;
-    syncing.current = true;
-    syncTried.current = Date.now();
-    setSyncBusy(true);
-    setSyncError('');
-    try {
-      const days = await fsFetch(manual ? { ...cur, fs: { ...cur.fs, synced: {} } } : cur);
-      const now = dataRef.current;
-      if (now?.fs?.token === cur.fs.token) {
-        const r = applyFsDays(now!, days);
-        commit(r.data, r.added ? `FatSecret'ten ${r.added} kayıt alındı` : manual ? 'FatSecret ile güncel' : undefined);
-      }
-    } catch (e) {
-      const now = dataRef.current;
-      setSyncError((e as Error).message);
-      if (e instanceof FsError && e.code === 'token' && now?.fs) { const { token: _t, ...fs } = now.fs; commit({ ...now, fs }, 'FatSecret bağlantısını yenile'); }
-    } finally {
-      syncing.current = false;
-      setSyncBusy(false);
-    }
-  }, [commit]);
+  // FatSecret günlüğü: açılışta ve uygulamaya dönünce hemen, açık kaldıkça dakikada bir (zamanlama: core/fatsecret.ts)
+  const [fsState, setFsState] = useState<{ busy: boolean; error: FsSyncer['error'] }>({ busy: false, error: null });
+  const fsAuto = useMemo(() => {
+    const auto: FsSyncer = fsSyncer({
+      get: () => dataRef.current,
+      set: (next, changed) => {
+        if (changed) { commit(next); return; }
+        dataRef.current = next;
+        setData(next);
+        saveData(next).catch(() => {});
+      },
+      state: () => setFsState({ busy: auto.busy, error: auto.error }),
+      done: (added, why) => { if (added) say(`FatSecret'ten ${added} kayıt alındı`); else if (why === 'hand') say('FatSecret\'te yeni kayıt yok'); },
+    });
+    return auto;
+  }, [commit, say]);
+  const syncNow = useCallback(() => { fsAuto.sync('hand'); }, [fsAuto]);
 
   const addWaterToday = useCallback((ml: number) => {
     if (!dataRef.current) return;
@@ -104,10 +93,13 @@ export default function App() {
   useEffect(() => {
     let responseSub: { remove: () => void } | undefined;
     (async () => {
-      const d = await loadData();
+      const saved = await loadData();
+      const started = autoStartProgram(saved); // uygulamayı önceden kullananda bir kez
+      const d = started ?? saved;
+      if (started) saveData(started).catch(() => {});
       dataRef.current = d;
       setData(d);
-      sync();
+      fsAuto.wake();
       if (Platform.OS === 'web') return; // web'de yerel bildirim yok
       const granted = await setupNotifications().catch(() => false);
       setPermission(granted);
@@ -118,18 +110,19 @@ export default function App() {
     })();
     // Uygulamaya dönülünce gün değişmiş olabilir; planları tazele
     const sub = AppState.addEventListener('change', async (st) => {
-      if (st !== 'active') return;
-      sync();
+      if (st !== 'active') { fsAuto.stop(); return; }
+      if (dataRef.current) fsAuto.wake();
       setDayKey((k) => (k > todayKey() ? todayKey() : k));
       if (Platform.OS === 'web') return;
       setPermission(await hasPermission());
       if (dataRef.current) reschedule(dataRef.current);
     });
     return () => {
+      fsAuto.stop();
       sub.remove();
       responseSub?.remove();
     };
-  }, [handleResponse, sync]);
+  }, [handleResponse, fsAuto]);
 
   const askPermission = async () => {
     const ok = await requestPermission();
@@ -182,7 +175,7 @@ export default function App() {
           )}
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-              {tab === 'today' && <TodayScreen data={data} dayKey={dayKey} commit={commit} onOpen={setTab} onSync={() => sync(true)} syncing={syncBusy} />}
+              {tab === 'today' && <TodayScreen data={data} dayKey={dayKey} commit={commit} onOpen={setTab} onSync={syncNow} syncing={fsState.busy} syncError={fsState.error} />}
               {tab === 'workout' && <WorkoutScreen data={data} commit={commit} startTimer={setRestTimer} />}
               {tab === 'plan' && <PlanScreen data={data} commit={commit} />}
               {tab === 'body' && <BodyScreen data={data} commit={commit} />}
@@ -192,9 +185,9 @@ export default function App() {
                   data={data}
                   permission={permission}
                   onSave={commit}
-                  onSync={() => sync(true)}
-                  syncing={syncBusy}
-                  syncError={syncError}
+                  onSync={syncNow}
+                  syncing={fsState.busy}
+                  syncError={fsState.error?.text ?? ''}
                   onRequestPermission={askPermission}
                   onTest={async () => {
                     if (!permission) await askPermission();

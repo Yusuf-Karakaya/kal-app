@@ -9,6 +9,7 @@ export * from './tendon';
 export * from './target';
 export * from './body';
 export * from './plan';
+export * from './start';
 export * from './menu';
 export * from './supps';
 export * from './fatsecret';

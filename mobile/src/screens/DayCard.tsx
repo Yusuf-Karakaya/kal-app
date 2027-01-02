@@ -2,9 +2,9 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import {
-  Data, EASY_COOK, LunchMode, activitiesOn, activityDone, activitySkipped, addDays, completeDay, dayProgress, focusOn, gymSlotOf, isEasyMenu,
-  isGymShort, keyToDate, lunchModeOf, missedGym, moveGym, planDayMeals, setGymShort, setGymSlot, setLunchMode, setMenu, startGym, suppNames, suppNow, takeSupps, todayKey,
-  tonightTodo, trainingLine, weekdayOf,
+  Data, EASY_COOK, LunchMode, activitiesOn, activityDone, activitySkipped, addDays, autoProgramNote, completeDay, dayProgress, focusOn, gymSlotOf, isEasyMenu,
+  isGymShort, keyToDate, lunchModeOf, missedGym, moveGym, okAutoProgram, planDayMeals, setGymShort, setGymSlot, setLunchMode, startProgram, suppNames, suppNow, takeSupps, todayKey,
+  tonightTodo, trainingLine, undoAutoProgram, weekdayOf,
 } from '../data';
 import { Btn, Card, Segmented, styles as ui, useTheme } from '../ui';
 
@@ -14,11 +14,25 @@ type Commit = (d: Data, msg?: string) => void;
 
 export const startGymProgram = (data: Data, commit: Commit) => Alert.alert(
   'Salon programı ve kolay menü başlasın mı?', 'Salon günleri Pazartesi, Perşembe ve Cumartesi; sonra değiştirebilirsin. Eski kayıtların silinmez.',
-  [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Başlat', onPress: () => commit(setMenu(startGym(data), 'easy'), 'Program başladı') }],
+  [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Başlat', onPress: () => commit(startProgram(data), 'Program başladı') }],
 );
 
 export function GymOffer({ data, commit }: { data: Data; commit: Commit }) {
   const c = useTheme();
+  const auto = autoProgramNote(data);
+  if (auto) {
+    return (
+      <View style={{ gap: 8 }}>
+        <Text style={{ color: c.text, fontWeight: '700' }}>{auto.title}</Text>
+        <Text style={{ color: c.muted }}>{auto.text}</Text>
+        <View style={ui.row}>
+          <Btn label="Tamam" style={{ flex: 1 }} onPress={() => commit(okAutoProgram(data))} />
+          <Btn kind="ghost" label="Eski programa dön" style={{ flex: 1 }} onPress={() => Alert.alert('Salon programı kapatılsın mı?', 'Önceki program ve menü geri gelir, kayıtların silinmez.', [
+            { text: 'Vazgeç', style: 'cancel' }, { text: 'Geri dön', onPress: () => commit(undoAutoProgram(data), 'Önceki programa dönüldü') }])} />
+        </View>
+      </View>
+    );
+  }
   if (data.programFocus === 'gym' || data.gymHide) return null;
   return (
     <View style={{ gap: 8 }}>

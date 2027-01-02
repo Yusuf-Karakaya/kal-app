@@ -1,7 +1,7 @@
 // FatSecret günlüğünü bağlama (aracı sunucu: worker/ klasörü)
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Linking, Share, Text, View } from 'react-native';
-import { Data, FsLink, fmt, fsConnected, fsCount, fsFinish, fsNewCode, fsStale, fsStart, fsUrl } from '../data';
+import { Data, FsLink, fmt, fsConnected, fsCount, fsEmpty, fsFinish, fsNewCode, fsStale, fsStart, fsUrl } from '../data';
 import { Btn, Card, Input, styles as ui, useTheme } from '../ui';
 
 const DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/Yusuf-Karakaya/kal-app/tree/main/worker';
@@ -35,7 +35,6 @@ export default function FatSecretCard({ data, onSave, onSync, syncing, syncError
     setBusy(false);
   };
   const connected = fsConnected(data);
-  useEffect(() => { if (connected && !data.fs?.last) onSync(); }, [connected]);
   const error = msg || syncError;
   const err = error ? <Text accessibilityRole="alert" style={{ color: c.over, fontSize: 13 }}>{error}</Text> : null;
 
@@ -43,10 +42,11 @@ export default function FatSecretCard({ data, onSave, onSync, syncing, syncError
     return (
       <Card title="FatSecret · bağlı">
         <Text style={muted}>
-          FatSecret'e yazdıkların uygulama açıldıkça buraya gelir. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır.
-          {f.last ? ` Son eşitleme: ${new Date(f.last).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''} {fmt(fsCount(data))} kayıt.
+          FatSecret'e yazdıkların kendiliğinden gelir: Kal'ı açınca hemen, açık kaldıkça dakikada bir bakılır. Aynı yemeği iki uygulamaya da yazma, iki kez sayılır.
+          {f.last ? ` Son bakış: ${new Date(f.last).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''} {fmt(fsCount(data))} kayıt.
         </Text>
         {err}
+        {fsEmpty(data) && <Text style={{ color: c.over, fontSize: 13, lineHeight: 19 }}>Son iki haftada hiç kayıt gelmedi. FatSecret uygulamasında hangi hesapla giriş yaptığına bak. Burada izin verdiğin hesap değilse bağlantıyı kes ve o hesapla yeniden izin ver.</Text>}
         <Btn label={syncing ? 'Alınıyor…' : 'Şimdi eşitle'} onPress={onSync} />
         <Btn kind="danger" label="Bağlantıyı kes" onPress={() => save({ url: f.url, code: f.code, skip: f.skip }, 'Bağlantı kesildi')} />
         <FsAttribution />
@@ -62,9 +62,19 @@ export default function FatSecretCard({ data, onSave, onSync, syncing, syncError
         <Btn kind="ghost" label={busy ? 'Alınıyor…' : 'Yeni izin bağlantısı al'} onPress={() => { setVerifier(''); step(() => fsStart(f), 'Yeni bağlantı hazır, şimdi izin ver'); }} />
         <View style={ui.row}>
           <Input value={verifier} onChangeText={setVerifier} placeholder="Onay kodu" accessibilityLabel="Onay kodu" keyboardType="number-pad" style={{ flex: 1 }} />
-          <Btn label={busy ? '…' : 'Bağla'} onPress={() => { if (verifier.trim()) step(() => fsFinish(f, verifier), 'FatSecret bağlandı'); }} />
+          <Btn label={busy ? '…' : 'Bağla'} onPress={() => { if (verifier.trim()) step(() => fsFinish(f, verifier), 'FatSecret bağlandı').then(onSync); }} />
         </View>
         <Btn kind="ghost" label="Baştan başla" onPress={() => { setMsg(''); save({ url: f.url, code: f.code, skip: f.skip }); }} />
+      </Card>
+    );
+  }
+  if (f?.lost && f.url && f.code) {
+    return (
+      <Card title="FatSecret">
+        <Text style={muted}>FatSecret'teki iznin geçersiz olmuş, yeni kayıtlar gelmiyor. Kurulum duruyor; yalnızca yeniden izin vermen yeterli.</Text>
+        {err}
+        <Btn label={busy ? 'Hazırlanıyor…' : 'Yeniden bağlan'} onPress={() => step(() => fsStart(f), 'Bağlantı hazır, şimdi izin ver')} />
+        <Btn kind="ghost" label="Kurulumu baştan yap" onPress={() => { setMsg(''); save({ url: f.url, code: f.code, skip: f.skip }); }} />
       </Card>
     );
   }

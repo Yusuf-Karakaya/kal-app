@@ -6,8 +6,11 @@ const dayName = (k) => K.keyToDate(k).toLocaleDateString('tr-TR', { weekday: 'lo
 const isGymKey = (k) => K.focusOn(data, k) === 'gym';
 const gymHeld = () => data.programFocus !== 'gym' && !data.gymHide;
 
-/** Salon programını tanıtan satır (programa geçene ya da kapatana kadar) */
+/** Salon programını tanıtan satır (programa geçene ya da kapatana kadar); kendiliğinden başladıysa bunu söyler */
 function gymOffer() {
+  const auto = K.autoProgramNote(data);
+  if (auto) return `<div class="dy-offer"><b>${esc(auto.title)}</b><p>${esc(auto.text)}</p>
+    <div class="btn-row"><button type="button" class="btn" data-dy="auto-ok">Tamam</button><button type="button" class="btn ghost" data-dy="auto-undo">Eski programa dön</button></div></div>`;
   if (!gymHeld()) return '';
   return `<div class="dy-offer"><b>8 haftalık salon programın ve kolay menün hazır</b>
     <p>Haftada 3 gün salon, üst vücut ağırlıklı, bacak koruma düzeyinde. Menü haftada iki kısa pişirmeyle yürür.</p>
@@ -15,7 +18,11 @@ function gymOffer() {
 }
 async function startGymProgram() {
   if (!(await askConfirm('Salon programı ve kolay menü başlasın mı? Salon günleri Pazartesi, Perşembe ve Cumartesi; sonra değiştirebilirsin. Eski kayıtların silinmez.', 'Başlat'))) return;
-  commit(K.setMenu(K.startGym(data), 'easy'), 'Program başladı');
+  commit(K.startProgram(data), 'Program başladı');
+}
+async function undoAutoGym() {
+  if (!(await askConfirm('Salon programı kapatılsın, önceki program ve menü geri gelsin mi? Kayıtların silinmez. Sonra Antrenman sekmesindeki "Salon" düğmesinden başlatabilirsin.', 'Geri dön'))) return;
+  commit(K.undoAutoProgram(data), 'Önceki programa dönüldü');
 }
 
 /** Seçilen gün için ne değişeceği: antrenman ve öğle */
@@ -77,6 +84,8 @@ function dayAction(b) {
   const tk = K.todayKey();
   switch (b.dataset.dy) {
     case 'start': startGymProgram(); break;
+    case 'auto-ok': commit(K.okAutoProgram(data)); break;
+    case 'auto-undo': undoAutoGym(); break;
     case 'hide': commit({ ...data, gymHide: true }, 'Antrenman sekmesindeki "Salon" düğmesinden istediğin zaman başlatabilirsin'); break;
     case 'open': switchTab('workout'); break;
     case 'prep': switchTab('plan'); plTab = 'hazirlik'; renderPlan(); break;
