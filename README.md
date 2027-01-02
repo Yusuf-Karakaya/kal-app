@@ -93,7 +93,7 @@ bir kez kurulur; anahtarlar kendi ücretsiz Cloudflare hesabında duran küçük
 iPhone'da bağlantılar Safari'de açılır ve Safari'nin kayıtları ana ekrandaki Kal'dan ayrıdır; orada hiç kayıt yoksa sayfa bunu söyler.
 `widget/` klasöründeki iPhone widget'ı (Claude uygulaması için) o günün antrenmanını, kolay menünün öğünlerini, saati gelen
 takviyeyi ve "Bugün/Yarın neredesin?" seçimini gösterir; hepsi tek dokunuşla işaretlenir. Ofis seçilince salon kısalır, öğle yemekhaneye
-döner. "Başka" plan dışı yiyecekleri ve elle kalori girişini, salon adına dokunmak o günün hareketlerini açar. Kayıtlar widget'ta durur; Foto ya da Yaz
+döner. "Başka" plan dışı yiyecekleri, salon adına dokunmak o günün hareketlerini açar. Kayıtlar widget'ta durur; Foto ya da Yaz
 bağlantısı açılınca uygulamaya aktarılır, aynı kayıt iki kez yazılmaz. Menü, kalori ve program başlangıcı `widget.js`'in
 başındaki sabitlerdedir; uygulamada menüyü değiştirirsen widget bunu bilmez.
 
