@@ -3,7 +3,10 @@
 import { CustomFood } from './parse';
 import { foldText as foldTr, LabelRead } from './label';
 import { FOOD_BY_ID } from './foods';
-import { addFoodEntry, addWater, Data, dateKey, guessMeal, Meal, MEAL_ORDER } from './model';
+import { lunchModeOf, planDayMeals, planEaten, planOf, setLunchMode, togglePlanMeal } from './plan';
+import { activitiesOn, activityDone, completeDay, toggleActivity } from './workout';
+import { suppPlan, takeSupps } from './supps';
+import { addDays, addFoodEntry, addWater, Data, dateKey, guessMeal, Meal, MEAL_ORDER } from './model';
 
 export interface Per100 { kcal: number; p: number; c: number; f: number }
 export interface ScanItem extends Per100 {
@@ -306,10 +309,37 @@ export function parseQuickLink(hash: string): { action?: QuickAction; log?: stri
   return out;
 }
 
+function applyMark(data: Data, { t, id, what, n }: { t: number; id: string; what: string; n: number }): Data {
+  const key = dateKey(new Date(t));
+  if (what.startsWith('yer-')) {
+    const to = addDays(key, n === 2 ? 1 : 0), mode = (['box', 'office', 'out'] as const)[Number(what.slice(4)) - 1];
+    return lunchModeOf(data, to) === mode ? data : setLunchMode(data, to, mode);
+  }
+  if (what === 'takviye') return takeSupps(data, key, suppPlan(data, key).flatMap((g) => g.items.map((s) => s.id)));
+  if (what === 'salon') {
+    const acts = activitiesOn(data, key).filter((a) => a.type !== 'walking');
+    return acts.length ? acts.reduce((d, a) => (activityDone(d, key, a.id) ? d : toggleActivity(d, key, a.id)), data) : completeDay(data, key);
+  }
+  const slot = Number(what.slice(5)), meals = planDayMeals(data, key);
+  const extras = meals.flatMap((m, j) => (m.extra ? [j] : []));
+  const j = slot === 4 ? extras[extras.length - 1] ?? -1 : slot === 5 ? (extras.length > 1 ? extras[0] : -1)
+    : meals.findIndex((m) => !m.extra && m.meal === (['kahvalti', 'ogle', 'ara', 'aksam'] as Meal[])[slot]);
+  if (j < 0 || planEaten(data, key, j)) return data;
+  const next = togglePlanMeal(data, key, j), plan = planOf(next), old = plan.eaten[key][j];
+  // Kimlik widget'taki kayıtla aynı olsun ki orada geri alınınca burada da silinsin
+  return {
+    ...next,
+    days: { ...next.days, [key]: { ...next.days[key], food: next.days[key].food.map((e) => (e.id === old ? { ...e, id, t } : e)) } },
+    plan: { ...plan, eaten: { ...plan.eaten, [key]: { ...plan.eaten[key], [j]: id } } },
+  };
+}
+
 /**
  * Widget'ta girilenleri deftere işler. Biçim: "başlangıç.kayıt.kayıt"; kayıt "kimlik-ml" (su) ya da
  * "kimlik~yemekKimliği~gram" olur. Kimlik, basıldığı anın ms değeridir (36'lık). Aynı bağlantı tekrar
  * açılınca çift yazılmaz; widget'ta geri alınan kayıt silinir; uygulamada silinen kayıt geri gelmez.
+ * Yemek kimliği yerine: "plan-N" plandaki öğün (0 kahvaltı, 1 öğle, 2 ara, 3 akşam, 4 antrenman sonrası, 5 basket öncesi),
+ * "salon" günün antrenmanı, "takviye" günün takviyeleri, "yer-N~G" öğle yeri (1 ev, 2 ofis, 3 dışarı; G: 1 bugün, 2 yarın).
  */
 export function applyWidgetLog(data: Data, payload: string, now = Date.now()): { data: Data; added: number } {
   const [head, ...rest] = payload.split('.');
@@ -317,19 +347,23 @@ export function applyWidgetLog(data: Data, payload: string, now = Date.now()): {
   if (!(since > 0) || since > now + 86400000) return { data, added: 0 };
   const seen = new Set(data.widgetSeen ?? []);
   const live = new Set<string>();
+  let base = data;
+  const marks: { t: number; id: string; what: string; n: number }[] = [];
   const days = { ...data.days };
   let added = 0;
   for (const r of rest.slice(0, 300)) {
     const m = /^([a-z0-9]{6,10})(?:-(\d{2,4})|~([a-z0-9-]+)~(\d{1,4})(?:~([0-3]))?)$/.exec(r);
     if (!m) continue;
     const t = parseInt(m[1], 36), id = 'w' + m[1];
-    const food = m[3] ? FOOD_BY_ID[m[3]] : undefined;
+    const mark = !!m[3] && /^(plan-[0-5]|salon|takviye|yer-[1-3])$/.test(m[3]);
+    const food = m[3] && !mark ? FOOD_BY_ID[m[3]] : undefined;
     const amount = Number(m[2] ?? m[4]);
-    if (t < since || t > now + 300000 || amount < 1 || amount > 2000 || (m[3] && !food)) continue;
+    if (t < since || t > now + 300000 || amount < 1 || amount > 2000 || (m[3] && !food && !mark)) continue;
     live.add(id);
     if (seen.has(id)) continue;
     seen.add(id);
     added++;
+    if (mark) { marks.push({ t, id, what: m[3], n: amount }); continue; }
     const key = dateKey(new Date(t));
     const day = days[key] ?? { food: [], water: [] };
     const next = { food: [...day.food], water: [...day.water] };
@@ -351,5 +385,7 @@ export function applyWidgetLog(data: Data, payload: string, now = Date.now()): {
     const food = day.food.filter(keep), water = day.water.filter(keep);
     if (water.length !== day.water.length || food.length !== day.food.length) days[key] = { ...day, food, water };
   }
-  return { data: { ...data, days, widgetSeen: [...seen].slice(-600) }, added };
+  base = { ...data, days, widgetSeen: [...seen].slice(-600) };
+  for (const x of marks.sort((a, b) => a.t - b.t)) base = applyMark(base, x);
+  return { data: base, added };
 }

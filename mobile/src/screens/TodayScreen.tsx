@@ -5,10 +5,12 @@ import {
   copyMeal, dailyInsights, fmt, fmt1, guessMeal, hhmm, learnFood, logStreak, mealTotals, moveEntry, parseMealText,
   recentFoods, removeEntry, scaleEntry, sumItems, totals, waterGoalOn, waterStreak,
   goalsOn, fatsecretUrl, parseFatsecret,
+  todayKey,
 } from '../data';
 import ScanSheet, { ScanStart } from './ScanSheet';
 import { Btn, Card, Chip, Input, MacroBars, Ring, Segmented, styles as ui, useTheme } from '../ui';
 import { FsAttribution } from './FatSecretCard';
+import DayCard from './DayCard';
 import QuickCard from './QuickCard';
 
 interface Props {
@@ -16,6 +18,7 @@ interface Props {
   dayKey: string;
   commit: (next: Data, msg?: string) => void;
   onSync: () => void;
+  onOpen: (tab: 'workout' | 'plan') => void;
   syncing: boolean;
 }
 
@@ -23,7 +26,7 @@ const MEAL_OPTIONS = MEAL_ORDER.map((m) => ({ value: m, label: MEALS[m] }));
 const DRINKS = ['cay', 'filtre-kahve', 'turk-kahvesi', 'ayran', 'sut', 'portakal-suyu', 'kola', 'zero-kola'];
 const EMPTY: ParseResult = { items: [], unknown: [], unknownItems: [] };
 
-export default function TodayScreen({ data, dayKey, commit, onSync, syncing }: Props) {
+export default function TodayScreen({ data, dayKey, commit, onSync, onOpen, syncing }: Props) {
   const c = useTheme();
   const t = totals(data, dayKey);
   const g = goalsOn(data, dayKey);
@@ -119,6 +122,8 @@ export default function TodayScreen({ data, dayKey, commit, onSync, syncing }: P
       </View>
 
       <MacroBars values={t} goals={g} />
+
+      {dayKey === todayKey() && <DayCard data={data} commit={commit} open={onOpen} />}
 
       <QuickCard data={data} dayKey={dayKey} commit={commit} />
 

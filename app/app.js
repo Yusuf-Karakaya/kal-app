@@ -182,6 +182,7 @@ function renderMacros(t) {
 }
 
 function renderInsights() {
+  renderDay();
   renderQuick();
   const list = K.dailyInsights(data, viewKey);
   $('#insights').innerHTML = list.map((i) => `<div class="insight ${i.tone}">${esc(i.text)}</div>`).join('');
@@ -458,6 +459,7 @@ function renderSettings() {
   $('#rStart').value = r.start; $('#rEnd').value = r.end;
   $('#rMealOn').checked = r.mealOn; $('#rBreakfast').value = r.breakfast;
   $('#rLunch').value = r.lunch; $('#rDinner').value = r.dinner;
+  $('#rPlanOn').checked = r.planOn !== false;
   $('#rSummaryOn').checked = r.summaryOn; $('#rSummary').value = r.summary;
   $('#rWeighOn').checked = !!r.weighOn; $('#rWeigh').value = r.weigh || '08:00';
   renderNotifStatus();
@@ -575,9 +577,24 @@ function checkReminders() {
   if (r.mealOn) {
     for (const [key, time, label] of [['kahvalti', r.breakfast, 'Kahvaltı'], ['ogle', r.lunch, 'Öğle yemeği'], ['aksam', r.dinner, 'Akşam yemeği']]) {
       if (dueAt(time) && !sentToday('meal-' + key) && !d.food.some((f) => f.meal === key)) {
-        notify(`🍽️ ${label} vakti`, `Ne yediğini tek cümleyle yazman yeterli. Bugün şu ana kadar ${fmt(t.cal)} kcal.`, 'meal-' + key);
+        const pm = K.planDayMeals(data, tk).find((m) => m.meal === key && !m.extra);
+        notify(`🍽️ ${label} vakti`, pm ? `Planda: ${pm.name}. Yediğini tek dokunuşla işaretle.` : `Ne yediğini tek cümleyle yazman yeterli. Bugün şu ana kadar ${fmt(t.cal)} kcal.`, 'meal-' + key);
         markSent('meal-' + key);
       }
+    }
+  }
+
+  // Sabah günün programı, akşam yarının seçimi
+  if (r.planOn !== false && canSystemNotify()) { // ekran açıkken aynı bilgi Bugün kartında
+    if (dueAt(r.start) && !sentToday('brief')) {
+      const b = K.dayBrief(data, tk);
+      notify(b.title, b.body, 'brief');
+      markSent('brief');
+    }
+    if (dueAt('20:30') && !sentToday('tomorrow')) {
+      const tmr = K.addDays(tk, 1);
+      notify(`Yarın: ${K.trainingLine(data, tmr).text}`, ['Ofise gidip gitmeyeceğini seç.', ...K.tonightTodo(data, tmr).map((x) => x + '.')].join(' '), 'tomorrow');
+      markSent('tomorrow');
     }
   }
 
@@ -639,7 +656,7 @@ function addWaterMl(ml, key = viewKey) {
 }
 
 
-/* ================== Antrenman (Kettlebell Haftası) ================== */
+/* ================== Antrenman ================== */
 let wkKey = K.todayKey();
 let actAdd = { open: false, type: 'gym', min: 75 };
 const ACT_DEFAULT_MIN = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, walking: 40, other: 60 };
@@ -657,20 +674,23 @@ function renderWorkout() {
   const kb = data.kbWeight ?? 12;
   const week = K.weekProgress(data, wkKey);
   const focus = data.programFocus || 'balanced';
-  $('#wkSub').textContent = `Tek ${kb} kg kettlebell · ${K.FOCUS_LABEL[focus].toLocaleLowerCase('tr-TR')} · bu hafta ${week.sessions}/${week.planned} antrenman`
+  $('#wkTitle').textContent = focus === 'gym' ? 'Salon programı' : 'Kettlebell haftası';
+  $('#wkGym').innerHTML = gymHeadHtml();
+  $('#wkSub').textContent = `${focus === 'gym' ? '' : `Tek ${kb} kg kettlebell, `}bu hafta ${week.sessions}/${week.planned} antrenman`
     + (week.activityPlanned ? ` · ${week.activityDone}/${week.activityPlanned} aktivite` : '');
   $$('#wkFocus button').forEach((b) => { b.classList.toggle('on', b.dataset.focus === focus); b.setAttribute('aria-pressed', String(b.dataset.focus === focus)); });
   $('#wkPct').textContent = `${Math.round(week.ratio * 100)}%`;
-  $('#wkNext').disabled = K.addDays(week.monday, 7) > K.todayKey();
+  $('#wkNext').disabled = K.addDays(week.monday, 7) > K.addDays(K.todayKey(), 7);
+  $('#wkNotes').innerHTML = [...(focus === 'gym' ? K.GYM_NOTES : K.PROGRESSION_NOTES), 'Set kutusuna dokunduğunda o hareketin dinlenme sayacı başlar. Antrenman yaptığın gün su hedefin 500 ml artar.'].map((n) => `<li>${esc(n)}</li>`).join('');
 
   const tk = K.todayKey();
-  $('#wkRail').innerHTML = K.programOf(data).map((p, i) => {
+  $('#wkRail').innerHTML = K.programWeek(data, wkKey).map((p, i) => {
     const key = K.addDays(week.monday, i);
     const c = K.dayProgress(data, key);
     const acts = K.activitiesOn(data, key);
     const actIcon = acts.map((a) => `<span class="wact${K.activityDone(data, key, a.id) ? ' done' : ''}" title="${esc(a.name)}">${K.ACTIVITY_TYPES[a.type].icon}</span>`).join('');
     return `<button type="button" class="wday${key === tk ? ' today' : ''}" data-wk="${key}" aria-pressed="${key === wkKey}">${p.k}${actIcon}
-      <small>${p.rest ? '—' : c.total + ' set'}</small><span class="wbar"><i style="width:${c.ratio * 100}%"></i></span></button>`;
+      <small>${p.rest ? '—' : p.light ? 'hafif' : p.kp?.[0] === 'g' ? 'salon ' + p.kp[1] : p.kp?.[0] === 'h' ? 'evde' : c.total + ' set'}</small><span class="wbar"><i style="width:${c.ratio * 100}%"></i></span></button>`;
   }).join('');
 
   const p = K.programFor(wkKey, data);
@@ -679,6 +699,7 @@ function renderWorkout() {
   const burn = K.burnedKcal(data, wkKey);
   let h = `<div class="wk-dayhead"><div><h3>${esc(p.name)}</h3><span class="focus">${esc(p.focus)} · ${dateTxt}</span><p>${esc(p.intro)}</p></div>
     ${p.rest ? '' : `<div class="wk-ring">${wkRing(c.ratio)}<span>${c.done}/${c.total} set</span>${burn ? `<div class="wk-burn">~${fmt(burn)} kcal</div>` : ''}</div>`}</div>`;
+  h += gymSlotHtml();
   // Dış aktiviteler: tikli düğme
   for (const a of K.activitiesOn(data, wkKey)) {
     const ty = K.ACTIVITY_TYPES[a.type];
@@ -697,7 +718,7 @@ function renderWorkout() {
     ${K.isDayActivity(data, wkKey, a.id)
       ? `<button type="button" class="btn ghost small act-skip" data-actdel="${esc(a.id)}" aria-label="${esc(a.name)} sil">Sil</button>`
       : done ? '' : `<button type="button" class="btn ghost small act-skip" data-actskip="${esc(a.id)}">${skipped ? 'Plana geri al' : future ? 'Gitmeyeceğim' : 'Gitmedim'}</button>`}</div>`;
-    if (a.type === 'gym' && !skipped) {
+    if (a.type === 'gym' && !skipped && !isGymKey(wkKey)) {
       const gp = K.gymProgramOf(data, wkKey, a.id);
       const prog = K.GYM_PROGRAMS[gp];
       h += `<div class="gym-card"><div class="seg gym-seg" role="group" aria-label="Salon programı">${[['A', 'Salon A'], ['B', 'Salon B'], ['free', 'Serbest']].map(([v, l]) =>
@@ -714,14 +735,14 @@ function renderWorkout() {
     h += `<div class="card act-form"><h2>Bu güne aktivite ekle</h2>
       <div class="chips">${Object.entries(K.ACTIVITY_TYPES).map(([k, t]) => `<button type="button" class="${k === actAdd.type ? 'on' : ''}" data-aat="${k}">${t.icon} ${esc(t.label)}</button>`).join('')}</div>
       <div class="act-form-row"><label>Süre (dk) <input type="number" id="actAddMin" value="${actAdd.min}" min="10" max="300" inputmode="numeric" /></label>
-      ${actAdd.type === 'gym' ? `<label>Program <select id="actAddGym"><option value="A">Salon A</option><option value="B">Salon B</option><option value="free">Serbest</option></select></label>` : ''}</div>
+      ${actAdd.type === 'gym' && !isGymKey(wkKey) ? `<label>Program <select id="actAddGym"><option value="A">Salon A</option><option value="B">Salon B</option><option value="free">Serbest</option></select></label>` : ''}</div>
       <p class="hint">${wkKey <= K.todayKey() ? `"Gittim" olarak işaretlenir; ~${fmt(Math.round(ty.met * 3.5 * data.profile.weight / 200 * actAdd.min))} kcal yakılmış sayılır ve program buna göre düzenlenir.` : 'Gelecek bir gün: planlı olarak eklenir, o gün gelince işaretlersin.'} Yalnızca bu güne eklenir, haftaya tekrar etmez (her hafta olacaksa Ayarlar → Düzenli aktiviteler).</p>
       <div class="act-form-row"><button type="button" class="btn" id="actAddGo">Ekle</button><button type="button" class="btn ghost" id="actAddCancel">Vazgeç</button></div></div>`;
   }
   if (p.notes && p.notes.length) {
     h += p.notes.map((n) => `<div class="insight info wk-note">${esc(n)}</div>`).join('');
   }
-  if (p.optional) h += '<p class="hint wk-optional">Kettlebell bugün isteğe bağlı. Yaparsan 20–25 dakikada bitir.</p>';
+  if (p.optional) h += '<p class="hint wk-optional">Programdaki antrenman bugün isteğe bağlı. Yaparsan 20–25 dakikada bitir.</p>';
   if (p.rest) {
     const g = data.goals;
     h += `<div class="rest-card"><h3>Bugün dinlen</h3><p>7–9 saat uyku · ${fmt(g.p)} g protein hedefin · ${fmt(g.water)} ml su</p></div>`;
@@ -738,21 +759,22 @@ function renderWorkout() {
     h += `<div class="block-t">${esc(b.t)}</div><div class="ex-list">`;
     b.ex.forEach((x, ei) => {
       if (x.skip) return;
-      const ek = K.exKey(bi, ei, data);
+      const ek = K.exKey(bi, ei, data, p);
       const arr = sets[ek] || [];
       const all = arr.filter(Boolean).length === x.s;
       const vid = K.videoUrl(x.n);
       h += `<article class="ex${all ? ' complete' : ''}"><div class="ex-head"><div><h4>${esc(x.n)}</h4>
-          <div class="meta"><b>${x.s} × ${esc(x.r)}</b>${x.rest ? ` · ${x.rest} sn dinlenme` : ''}</div></div>
+          <div class="meta"><b>${x.s === 1 && x.r.includes('dk') ? esc(x.r) : `${x.s} × ${esc(x.r)}`}</b>${x.rest ? ` · ${x.rest} sn dinlenme` : ''}</div></div>
           <div class="ex-acts">${vid ? `<a class="mini-btn vid" href="${vid}" target="_blank" rel="noopener">▶ Video</a>` : ''}<button type="button" class="mini-btn" data-tip="${ek}" aria-expanded="false">Form</button></div></div>
-          <p class="tip" id="tip-${ek}" hidden>${esc(x.tip)}</p>
+          <div class="tip" id="tip-${ek}" hidden>${esc(x.tip)}${altHtml(x)}</div>
+          ${x.lift ? liftHtml(x, ek) : ''}
           <div class="sets">${Array.from({ length: x.s }, (_, si) => `<button type="button" class="set${arr[si] ? ' on' : ''}" data-ek="${ek}" data-si="${si}" aria-pressed="${!!arr[si]}" aria-label="Set ${si + 1}">${si + 1}</button>`).join('')}
-          <span class="kg">${x.kg ? kb + ' kg' : 'vücut ağırlığı'}</span></div></article>`;
+          ${x.lift || x.met ? '' : `<span class="kg">${x.kg ? kb + ' kg' : 'vücut ağırlığı'}</span>`}</div></article>`;
     });
     h += '</div>';
   });
   if (skipped.length) h += `<p class="hint wk-skipped">Bugün atlanan: ${skipped.map(esc).join(', ')}</p>`;
-  h += '<div class="wk-foot"><button type="button" class="btn ghost small" id="wkReset">Günü sıfırla</button></div>';
+  h += `<div class="wk-foot">${c.ratio < 1 && wkKey <= tk ? '<button type="button" class="btn small" id="gyAll">Hepsini yaptım</button>' : ''}<button type="button" class="btn ghost small" id="wkReset">Günü sıfırla</button></div>`;
   $('#wkView').innerHTML = h;
 }
 
@@ -795,11 +817,10 @@ function tickTimer() {
 }
 
 function bindWorkout() {
-  $('#wkNotes').innerHTML = K.PROGRESSION_NOTES.map((n) => `<li>${esc(n)}</li>`).join('')
-    + '<li>Set kutusuna dokunduğunda o hareketin dinlenme sayacı başlar. Antrenman yaptığın gün su hedefin 500 ml artar.</li>';
   $('#wkFocus').onclick = async (e) => {
     const b = e.target.closest('[data-focus]');
     if (!b || b.dataset.focus === (data.programFocus || 'balanced')) return;
+    if (b.dataset.focus === 'gym') { startGymProgram(); return; }
     const upper = b.dataset.focus === 'upper';
     const ok = await askConfirm(upper
       ? 'Üst vücut odaklı programa geçilsin mi? Göğüs, sırt, omuz ve kollar haftada 12–22 sete çıkar; bacaklar 4–8 setle yalnızca korunur, büyümez. Önceki kayıtların silinmez.'
@@ -814,7 +835,7 @@ function bindWorkout() {
   $('#wkPrev').onclick = () => { wkKey = K.addDays(wkKey, -7); renderWorkout(); };
   $('#wkNext').onclick = () => {
     const k = K.addDays(wkKey, 7);
-    wkKey = k > K.todayKey() ? K.todayKey() : k;
+    wkKey = k > K.addDays(K.todayKey(), 7) ? K.addDays(K.todayKey(), 7) : k;
     renderWorkout();
   };
   $('#wkView').addEventListener('change', (e) => {
@@ -851,10 +872,9 @@ function bindWorkout() {
     const setBtn = e.target.closest('[data-ek]');
     if (setBtn) {
       const ek = setBtn.dataset.ek, si = Number(setBtn.dataset.si);
-      const [bi, ei] = ek.replace(/^u/, '').split('-').map(Number);
-      const x = K.programFor(wkKey, data).blocks[bi].ex[ei];
+      const x = exByKey(ek);
       const wasOn = !!(((data.workouts || {})[wkKey] || {})[ek] || [])[si];
-      commit(K.toggleSet(data, wkKey, ek, si));
+      commit(K.toggleLiftSet(data, wkKey, ek, si, x));
       if (!wasOn && x.rest && wkKey === K.todayKey()) startTimer(x.rest, x.n, si + 1, x.s);
       return;
     }
@@ -898,6 +918,7 @@ function heatColors() {
 /* ================== Haftalık diyet planı ================== */
 let plKey = K.todayKey();
 let plTab = 'gun';
+let suppOpen = false; // takviye notları açık mı
 const PL_KIND_ICON = { kb: '🏋️', basket: '🏀', rest: '🚶' };
 
 function renderPlan() {
@@ -915,7 +936,8 @@ function planDayHtml() {
   const tk = K.todayKey();
   const ws = K.weekStart(plKey);
   const office = K.planOf(data).office;
-  let h = `<nav class="rail" aria-label="Günler">${K.WEEKDAYS.map((name, i) => {
+  const supSabah = (K.suppPlan(data, plKey).find((g) => g.slot === 'sabah')?.items ?? []).map((s) => s.name).join(', ');
+  let h = `${menuSeg()}<nav class="rail" aria-label="Günler">${K.WEEKDAYS.map((name, i) => {
     const key = K.addDays(ws, i);
     const kind = K.planDayKind(data, key);
     return `<button type="button" class="wday${key === tk ? ' today' : ''}" data-pk="${key}" aria-pressed="${key === plKey}">${['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'][i]}
@@ -944,18 +966,17 @@ function planDayHtml() {
         <input type="checkbox" data-pmeal="${j}" ${done ? 'checked' : ''} ${future ? 'disabled' : ''} aria-label="${esc(m.name)} yendi" /></label>
       ${j === 1 ? lunchPickerHtml() : ''}
       <ul class="pl-items">${m.items.map(([id, g]) => `<li><span>${esc(K.PLAN_FOODS[id].n)}</span><span>${esc(K.amountText(id, g))}</span></li>`).join('')}</ul>
-      <div class="pl-mini">${fmt(x.k)} kcal · P ${fmt(x.p)} · K ${fmt(x.c)} · Y ${fmt(x.f)} · Lif ${fmt(x.l)}${m.sup ? ' · <em>+ D vit, Omega-3</em>' : ''}</div>
+      <div class="pl-mini">${fmt(x.k)} kcal · P ${fmt(x.p)} · K ${fmt(x.c)} · Y ${fmt(x.f)} · Lif ${fmt(x.l)}${m.sup && supSabah ? ` · <em>+ ${esc(supSabah)}</em>` : ''}</div>
       ${m.store || m.note ? `<div class="pl-store">${m.store ? '📦 ' + esc(m.store) : '💡'}${m.note ? (m.store ? ' · ' : ' ') + esc(m.note) : ''}</div>` : ''}
+      ${m.box && K.EASY_DISHES[m.box] ? `<details class="gy-q"><summary><span>Tarif</span></summary>${stepsHtml(K.EASY_DISHES[m.box].steps)}</details>` : ''}
     </div>`;
   }).join('');
   const lm = K.lunchModeOf(data, plKey);
   if (lm === 'office') h += `<div class="card"><h2>Yemekhane tabak kuralı</h2><ul class="pl-rules">${K.OFFICE_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
   if (lm === 'out') h += `<div class="card"><h2>Dışarıda yerken</h2><ul class="pl-rules">${K.OUT_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
-  h += `<div class="card"><h2>Takviyeler</h2>${K.DAILY_SUPPS.map((id) => {
-    const s = K.SUPPLEMENTS.find((x) => x.id === id);
-    return `<label class="pl-chk"><span><b>${esc(s.name)}</b><small>${esc(s.when)}</small></span>
-      <input type="checkbox" data-supp="${id}" ${K.suppTaken(data, plKey, id) ? 'checked' : ''} ${future ? 'disabled' : ''} /></label>`;
-  }).join('')}</div>`;
+  h += `<div class="card"><h2>Takviyeler</h2>${K.suppPlan(data, plKey).map((g) => `<div class="pl-sg"><span>${g.title}</span>${g.items.length > 1 && !g.done && !future ? `<button type="button" class="btn ghost small" data-suppall="${g.items.map((s) => s.id).join(',')}">Hepsini aldım</button>` : ''}</div>${g.items.map((s) => `<label class="pl-chk"><span><b>${esc(s.name)}</b><small>${esc(s.when)}</small></span>
+      <input type="checkbox" data-supp="${s.id}" ${K.suppTaken(data, plKey, s.id) ? 'checked' : ''} ${future ? 'disabled' : ''} /></label>`).join('')}`).join('')}
+    <details class="gy-q" ${suppOpen ? 'open' : ''}><summary><span>Kullandıklarımı seç ve notlar</span></summary>${K.SUPPLEMENTS.map((s) => `<div class="pl-sup">${s.inPlan ? `<b>${esc(s.name)}</b>` : `<label class="switch"><input type="checkbox" data-suppon="${s.id}" ${K.suppOn(data, s.id) ? 'checked' : ''} /> <b>${esc(s.name)}</b></label>`}<p>${esc(s.when)}. ${esc(s.why)}</p></div>`).join('')}</details></div>`;
   return h;
 }
 
@@ -975,6 +996,7 @@ function lunchPickerHtml() {
 }
 
 function planPrepHtml() {
+  if (K.isEasyMenu(data)) return menuSeg() + easyPrepHtml();
   const s = K.prepSummary(data);
   return `<div class="card"><h2>Pazar hazırlığı</h2>
     <div class="stats pl-stats">
@@ -995,8 +1017,9 @@ function planShopHtml() {
   const groups = K.shoppingList(data, plKey);
   const all = groups.flatMap((g) => g.items);
   const done = all.filter((x) => x.checked).length;
-  return `<div class="card"><div class="card-head"><h2>Haftalık alışveriş listesi</h2><span class="muted">${done}/${all.length}</span></div>
+  return `<div class="card"><div class="card-head"><h2>${plKey > K.todayKey() && K.weekStart(plKey) !== K.weekStart(K.todayKey()) ? 'Gelecek hafta' : 'Alışveriş listesi'}</h2><span class="muted">${done}/${all.length}</span></div>
     <p class="hint">Ev öğünleri, kutular ve ek öğünler için 7 günlük toplam (çiğ ağırlık). Yemekhane öğünleri hariç. İşaretler bu hafta için saklanır.</p>
+    <div class="btn-row"><button type="button" class="btn small" id="plShare">Listeyi paylaş</button>${K.weekStart(plKey) === K.weekStart(K.todayKey()) ? '<button type="button" class="btn ghost small" id="plNextList">Gelecek hafta</button>' : ''}</div>
     ${groups.map((g) => `<h3 class="pl-h">${esc(g.title)}</h3><ul class="pl-shop">${g.items.map((it) => `<li><label><input type="checkbox" data-shop="${it.id}" ${it.checked ? 'checked' : ''} /> <span>${esc(it.name)}</span></label><b>${esc(it.amount)}</b></li>`).join('')}</ul>`).join('')}
     ${done ? '<button type="button" class="btn ghost small" id="plShopClear">İşaretleri temizle</button>' : ''}</div>
   ${customShopHtml()}`;
@@ -1046,8 +1069,7 @@ function planWeekHtml() {
     </div>
     <p class="hint">Satıra dokununca o günün planı açılır. Gün türü Antrenman sekmesindeki programdan ve düzenli aktivitelerden (ör. Salı basketbol) gelir; ek öğünler buna göre eklenir. Harcama Ayarlar'daki profilinden hesaplanır.</p></div>
   ${balanceHtml()}
-  <div class="card"><h2>Takviye zamanlaması</h2>${K.SUPPLEMENTS.map((s) => `<div class="pl-sup"><b>${esc(s.name)}</b> — ${esc(s.when)}<p>${esc(s.why)}</p></div>`).join('')}</div>
-  <div class="card"><h2>Kurallar</h2><ul class="pl-rules">${K.DIET_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  <div class="card"><h2>Kurallar</h2><ul class="pl-rules">${(K.isEasyMenu(data) ? [...K.EASY_RULES, ...K.DIET_RULES] : K.DIET_RULES).map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
 }
 
 function bindPlan() {
@@ -1073,6 +1095,12 @@ function bindPlan() {
     if (day) { plKey = day.dataset.pk; renderPlan(); return; }
     const row = e.target.closest('[data-pgo]');
     if (row) { plKey = row.dataset.pgo; plTab = 'gun'; renderPlan(); window.scrollTo(0, 0); return; }
+    const sa = e.target.closest('[data-suppall]');
+    if (sa) { commit(K.takeSupps(data, plKey, sa.dataset.suppall.split(',')), 'Takviyeler işaretlendi'); return; }
+    const mb = e.target.closest('[data-menu]');
+    if (mb) { commit(K.setMenu(data, mb.dataset.menu), mb.dataset.menu === 'easy' ? 'Kolay menüye geçildi' : 'Çeşitli menüye geçildi'); renderPlan(); return; }
+    if (e.target.closest('#plShare')) { shareShop(); return; }
+    if (e.target.closest('#plNextList')) { plKey = K.addDays(K.weekStart(K.todayKey()), 7); renderPlan(); return; }
     if (e.target.closest('#plShopClear')) { commit(K.clearShop(data, plKey)); renderPlan(); return; }
     const cdel = e.target.closest('[data-cdel]');
     if (cdel) { commit(K.removeShopCustom(data, plKey, cdel.dataset.cdel)); renderPlan(); return; }
@@ -1101,6 +1129,9 @@ function bindPlan() {
       commit(K.togglePlanMeal(data, plKey, j), was ? 'Öğün günlükten çıkarıldı' : 'Öğün günlüğe eklendi');
     } else if (t.dataset.office != null) {
       commit(K.toggleOffice(data, Number(t.dataset.office)), t.checked ? 'Ofis günü: öğle yemekhanede' : 'Ev günü: öğle kutudan');
+    } else if (t.dataset.suppon) {
+      suppOpen = true;
+      commit(K.setSuppOn(data, t.dataset.suppon, t.checked), 'Takviye listesi güncellendi');
     } else if (t.dataset.supp) {
       commit(K.toggleSupp(data, plKey, t.dataset.supp));
     } else if (t.dataset.shop) {
@@ -1462,6 +1493,7 @@ function bindEvents() {
       start: $('#rStart').value || '09:00', end: $('#rEnd').value || '22:00',
       mealOn: $('#rMealOn').checked,
       breakfast: $('#rBreakfast').value || '09:30', lunch: $('#rLunch').value || '13:30', dinner: $('#rDinner').value || '20:00',
+      planOn: $('#rPlanOn').checked,
       summaryOn: $('#rSummaryOn').checked, summary: $('#rSummary').value || '21:30',
       weighOn: $('#rWeighOn').checked, weigh: $('#rWeigh').value || '08:00',
     } };
@@ -1677,6 +1709,7 @@ async function init() {
   bindActivitiesSettings();
   bindScan();
   bindQuick();
+  bindDay();
   bindGoalPlan();
   bindFs();
   bindMyFoods();

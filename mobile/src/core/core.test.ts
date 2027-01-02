@@ -1205,4 +1205,181 @@ test('FatSecret: izin bağlantısı 10 dakika sonra eskir', () => {
   assert.equal(fsStale({ ...l, state: 's' }, now), true); // eski sürümden kalan
 });
 
+/* ---------- salon programı ve kolay menü ---------- */
+import { GYM_SESSIONS, GYM_MUSCLES, EASY_DISHES, EASY_FIXED, PLAN_FOODS as PF2, PROGRAM_GYM, completeDay, dayBrief, dayMinutes, easyPrep, focusOn, gymDaysOf, gymPhase, gymSlotOf, gymWeekSlots, isGymShort, liftProgress, logLift, missedGym, moveGym, programWeek, setGymShort, setGymSlot, setMenu, shoppingText, startGym, suggestLift, swapExercise, toggleGymDay, toggleLiftSet, tonightTodo, trainingBoost, videoUrl as vurl, planDayTotal as pdt, goalsOn as gOn, setLunchMode as slm, activitiesOn as aOn2, addDayActivity as add2, type Data as GData } from './index';
+{
+  const mon = '2027-01-04', day = (i: number) => addDays(mon, i);
+  const base = (): GData => ({ ...structuredClone(DEFAULT_DATA), profile: { ...DEFAULT_DATA.profile, sex: 'm', age: 30, height: 180, weight: 90 } });
+  const gym = (): GData => startGym(base(), mon);
+
+  test('salon: her hareketin kas eşlemesi, ipucu ve videosu var; adlar günler arasında tek', () => {
+    const names = Object.values(GYM_SESSIONS).flatMap((d) => d.blocks!.flatMap((b) => b.ex)).filter((x) => x.lift);
+    assert.equal(new Set(names.map((x) => x.n)).size, names.length);
+    for (const x of names) {
+      assert.ok(GYM_MUSCLES[x.n], x.n);
+      assert.ok(x.tip.length > 20 && vurl(x.n), x.n);
+      for (const a of x.alt ?? []) assert.ok(vurl(a.n), a.n);
+    }
+  });
+  test('salon: hacim üst vücutta 10–20 set, bacak koruma düzeyinde', () => {
+    const v = plannedVolume('gym');
+    for (const m of ['chest', 'upperback', 'shoulders', 'biceps', 'triceps'] as const) assert.ok(v[m] >= 10 && v[m] <= 20, `${m} ${v[m]}`);
+    assert.ok(v.quads <= 4 && v.hamstrings <= 4);
+    assert.equal(PROGRAM_GYM.length, 7);
+  });
+  test('salon: hafta düzeni, basketbol öncesi bacaksız, geçmiş günler eski programda', () => {
+    const d = gym();
+    assert.deepEqual(gymWeekSlots(d, mon), ['A', 'off', 'off', 'B', 'off', 'C', 'off']);
+    assert.equal(d.gymStart, mon);
+    assert.equal(focusOn(d, addDays(mon, -1)), 'balanced');
+    assert.ok(!programFor(mon, d).blocks!.some((b) => b.ex.some((x) => ['Leg Press', 'Romanian Deadlift'].includes(x.n))));
+    assert.equal(weekProgress(d, mon).planned, 3);
+    assert.equal(programFor(day(1), d).name, 'Basketbol antrenmanı');
+    assert.equal(startGym(base(), '2027-01-07').gymStart, '2027-01-11'); // Perşembe başlayan gelecek Pazartesiden sayar
+  });
+  test('salon: seans kayınca kalan günler yeniden dağılır', () => {
+    let d = setGymSlot(gym(), day(2), 'A');
+    const s = gymWeekSlots(d, mon);
+    assert.equal(s.filter((x) => x !== 'off').length, 3);
+    assert.equal(s[2], 'A');
+    assert.equal(s[0], 'off');
+    d = moveGym(gym(), mon)!.data;
+    assert.deepEqual(gymWeekSlots(d, mon).filter((x) => x !== 'off').sort(), ['A', 'B', 'C']);
+    assert.equal(gymSlotOf(d, mon), 'off');
+    assert.notEqual(gymSlotOf(d, day(1)), 'A'); // basketbol gününe taşınmaz
+    assert.equal(moveGym(gym(), day(1)), null);
+  });
+  test('salon: kaçan gün bulunur, işaretlenince kaybolur', () => {
+    const m = missedGym(gym(), day(2));
+    assert.deepEqual([m?.key, m?.session, m?.canToday], [mon, 'A', true]);
+    assert.equal(missedGym(completeDay(gym(), mon), day(2)), null);
+    assert.equal(missedGym(gym(), mon), null);
+  });
+  test('salon: gün sayısı 2–4 arasında kalır, 4 günde seanslar döner', () => {
+    let d = toggleGymDay(gym(), 2);
+    assert.deepEqual(gymDaysOf(d), [0, 2, 3, 5]);
+    assert.equal(toggleGymDay(d, 6), d);
+    assert.notDeepEqual(gymWeekSlots(d, mon), gymWeekSlots(d, day(7)));
+    d = toggleGymDay(toggleGymDay(gym(), 0), 3);
+    assert.equal(gymDaysOf(d).length, 2);
+  });
+  test('salon: dönemler ve hafif hafta', () => {
+    const d = gym();
+    assert.deepEqual([1, 2, 5, 6, 9, 13].map((w) => gymPhase(d, addDays(mon, (w - 1) * 7)).light), [false, false, true, false, true, true]);
+    const sets = (k: string) => dayProgress(d, k).total;
+    assert.ok(sets(mon) < sets(day(7)) && sets(day(28)) < sets(day(7)));
+  });
+  test('salon: ağırlık önerisi önce tekrar, sonra kilo, takılınca azalt', () => {
+    let d = gym();
+    const x = programFor(mon, d).blocks![1].ex[0];
+    const log = (i: number, kg: number, r: number) => { d = logLift(d, day(i), 'gA1-0', { n: x.n, kg, r }); };
+    assert.equal(suggestLift(d, x.n, x.lift!, mon).kind, 'first');
+    d = toggleLiftSet(d, mon, 'gA1-0', 0, x);
+    assert.equal(d.lifts, undefined); // ilk seferde kilo bilinmeden kayıt açılmaz
+    log(0, 60, 7);
+    assert.deepEqual([suggestLift(d, x.n, x.lift!, day(7)).kg, suggestLift(d, x.n, x.lift!, day(7)).r], [60, 8]);
+    log(7, 60, 8);
+    assert.deepEqual([suggestLift(d, x.n, x.lift!, day(14)).kg, suggestLift(d, x.n, x.lift!, day(14)).r], [62.5, 6]);
+    log(8, 62.5, 6); log(14, 62.5, 6); log(21, 62.5, 6);
+    assert.equal(suggestLift(d, x.n, x.lift!, day(35)).kind, 'stall');
+    assert.ok(suggestLift(d, x.n, x.lift!, day(35)).kg! < 62.5);
+    assert.equal(suggestLift(d, x.n, x.lift!, day(28)).kind, 'light');
+    assert.equal(liftProgress(d)[0].count, 5);
+  });
+  test('salon: alternatif, set kaydı ve kas haritası asıl harekete bağlı', () => {
+    let d = swapExercise(gym(), 'Bench Press', 'Makine Göğüs Press');
+    const x = programFor(mon, d).blocks![1].ex[0];
+    assert.equal(x.n, 'Makine Göğüs Press');
+    assert.equal(x.base, 'Bench Press');
+    d = completeDay(d, mon);
+    assert.equal(dayProgress(d, mon).ratio, 1);
+    assert.ok(dayVolume(d, mon).chest >= 4);
+    assert.ok(burnedKcal(d, mon) > 150 && burnedKcal(d, mon) < 500);
+  });
+  test('salon: ofis günü kısa sürüm, elle tam yapılabilir; salon aktivitesi iki kez sayılmaz', () => {
+    let d = gym();
+    const full = dayMinutes(programFor(day(7), d));
+    d = slm(d, day(7), 'office');
+    assert.ok(isGymShort(d, day(7)) && dayMinutes(programFor(day(7), d)) <= full - 10);
+    assert.equal(dayMinutes(programFor(day(7), setGymShort(d, day(7), false))), full);
+    const e = add2(d, day(9), 'gym', 75);
+    assert.equal(aOn2(e, day(9)).length, 0);
+    assert.equal(gymSlotOf(e, day(9)), 'B');
+    assert.ok(trainingBoost(d, day(7)).kcal >= 150);
+  });
+  test('kolay menü: besinler tanımlı, öğün sayısı ve kalori hedefe yakın, balık en az 2', () => {
+    for (const x of [...Object.values(EASY_DISHES), ...EASY_FIXED.flat()]) for (const [id] of x.items) assert.ok(PF2[id], id);
+    let d = setMenu(gym(), 'easy', mon);
+    d = { ...d, goals: { ...d.goals, cal: 1950, p: 180 }, target: { start: mon, end: day(60), from: 90, to: 84, wish: 84 } };
+    for (let i = 0; i < 7; i++) {
+      const t = pdt(d, day(i)), g = gOn(d, day(i));
+      assert.ok(Math.abs(t.k - g.cal) < g.cal * 0.05, `${i}: ${t.k} / ${g.cal}`);
+      assert.ok(t.p > g.p * 0.88, `${i}: P ${t.p} / ${g.p}`);
+    }
+    assert.ok(planWeekSummary(d, mon).fish >= 2);
+    const prep = easyPrep(d, mon);
+    assert.equal(prep.sessions.length, 2);
+    assert.ok(prep.sessions[0].dishes.every((x) => x.portions >= 2));
+    assert.ok(shoppingText(d, mon).includes('Tavuk göğsü'));
+    assert.ok(tonightTodo(d, day(4)).some((x) => x.includes('dondurucudan')));
+    const b = dayBrief(d, mon);
+    assert.ok(b.title.includes('Salon A') && b.body.includes('Öğle'));
+    assert.ok(dayBrief(slm(d, mon, 'office'), mon).body.includes('yemekhane'));
+  });
+  test('kolay menü ile eski menü arasında geçiş: geçmiş işaretler korunur', () => {
+    let d = base();
+    d = { ...d, plan: { ...d.plan!, eaten: { [addDays(mon, -1)]: { 0: ['x'] }, [mon]: { 0: ['y'] } } } as GData['plan'] };
+    d = setMenu(d, 'easy', mon);
+    assert.ok(d.plan!.eaten[addDays(mon, -1)] && !d.plan!.eaten[mon]);
+    assert.equal(programWeek(d, mon).length, 7);
+  });
+}
+
+
+/* ---------- takviyeler, widget işaretleri ---------- */
+import { SUPPLEMENTS, mySupps, planDayMeals as pdm3, planEaten as pe3, setSuppOn, suppNow, suppPlan, suppTaken as st3, takeSupps, applyWidgetLog as awl, lunchModeOf as lm3, activityDone as ad3, dayProgress as dp3, planDayTotal as pdt3, goalsOn as g3 } from './index';
+test('takviyeler: saatler, isteğe bağlılar, kreatin dinlenme gününde kahvaltıda', () => {
+  let d = setMenu(startGym(structuredClone(DEFAULT_DATA), '2027-01-04'), 'easy');
+  const ids = (k: string, slot: string) => suppPlan(d, k).find((g) => g.slot === slot)?.items.map((s) => s.id) ?? [];
+  assert.deepEqual(mySupps(d).map((s) => s.id), ['kreatin', 'omega3', 'd3', 'mg']);
+  assert.deepEqual(ids('2027-01-04', 'sonra'), ['kreatin']);
+  assert.deepEqual(ids('2027-01-10', 'sonra'), []);
+  assert.ok(ids('2027-01-10', 'sabah').includes('kreatin'));
+  d = setSuppOn(setSuppOn(d, 'folik', true), 'bromelain', true);
+  assert.ok(ids('2027-01-10', 'sabah').includes('folik'));
+  assert.deepEqual(ids('2027-01-10', 'ogun'), ['bromelain']);
+  const now = suppNow(d, '2027-01-04', 9)!;
+  assert.equal(now.slot, 'sabah');
+  d = takeSupps(d, '2027-01-04', now.items.map((s) => s.id));
+  assert.equal(suppNow(d, '2027-01-04', 9), undefined);
+  assert.equal(suppNow(d, '2027-01-04', 21)!.slot, 'ogun');
+  assert.ok(dayBrief(d, '2027-01-04').body.includes('Omega-3'));
+  assert.ok(SUPPLEMENTS.every((s) => s.when && s.why));
+});
+test('kolay menü hedef planı olmadan da günün hedefine uyar', () => {
+  const d = setMenu(startGym({ ...structuredClone(DEFAULT_DATA), goals: { ...DEFAULT_DATA.goals, cal: 2000, p: 170 } }, '2027-01-04'), 'easy');
+  for (let i = 4; i < 11; i++) { const k = `2027-01-${String(i).padStart(2, '0')}`; assert.ok(Math.abs(pdt3(d, k).k - g3(d, k).cal) < 130, k); }
+});
+test('widget: plan öğünü, antrenman, takviye ve ofis seçimi aktarılır', () => {
+  const now = new Date(2027, 0, 11, 21, 0).getTime(), k = '2027-01-11';
+  const d = setMenu(startGym(structuredClone(DEFAULT_DATA), '2027-01-04'), 'easy');
+  const b = (n: number) => (now - n * 60000).toString(36);
+  const lunch = `${b(400)}~plan-1~600`, post = `${b(90)}~plan-4~220`;
+  const log = [b(900), lunch, post, `${b(80)}~salon~1`, `${b(70)}~takviye~1`, `${b(60)}~yer-2~2`, `${b(50)}~yer-3~2`].join('.');
+  const one = awl(d, log, now);
+  assert.equal(one.added, 6);
+  const jp = pdm3(one.data, k).findIndex((m) => m.extra);
+  assert.ok(pe3(one.data, k, 1) && pe3(one.data, k, jp));
+  assert.equal(one.data.days[k].food.length, 2);
+  assert.equal(dp3(one.data, k).ratio, 1);
+  assert.ok(st3(one.data, k, 'mg'));
+  assert.equal(lm3(one.data, '2027-01-12'), 'out');
+  assert.equal(awl(one.data, log, now).added, 0);
+  const undo = awl(one.data, [b(900), post].join('.'), now).data;
+  assert.deepEqual([pe3(undo, k, 1), pe3(undo, k, jp)], [false, true]);
+  const tue = new Date(2027, 0, 12, 21, 0).getTime();
+  const bas = awl(d, `${(tue - 9e6).toString(36)}.${(tue - 6e5).toString(36)}~salon~1`, tue).data;
+  assert.ok(aOn2(bas, '2027-01-12').every((a) => ad3(bas, '2027-01-12', a.id)));
+});
+
 Promise.all(pending).then(() => console.log(`✓ toplam ${passed} test geçti`));

@@ -1,8 +1,8 @@
-# Kal – Kalori, Su, Kettlebell ve Vücut Takibi
+# Kal – Kalori, Su, Antrenman ve Vücut Takibi
 
 **Canlı adres:** https://yusuf-karakaya.github.io/kal-app/ (telefonda açıp "Ana ekrana ekle")
 
-Günlük kalori, su ve kettlebell antrenmanını takip eden, gün içinde hatırlatma bildirimleri gönderen uygulama.
+Günlük kalori, su, salon ve kettlebell antrenmanını takip eden, gün içinde hatırlatma bildirimleri gönderen uygulama.
 İki sürümü var, ikisi de aynı veri biçimini kullanır. Sunucu ya da hesap gerekmez; veriler cihazında tutulur.
 
 | Sürüm | Klasör | Bildirimler |
@@ -125,7 +125,23 @@ kayıtları uygulamaya aktarır. Aynı kayıt iki kez yazılmaz.
   yemekler önerilir), hedef aşıldı mı, kilo çok mu hızlı gidiyor.
 - Su hatırlatıcısı son içtiğin andan itibaren sayar ve hedefe ulaşınca susar; öğün hatırlatıcısı
   yalnızca o öğün girilmemişse gelir; gün sonu özeti ve tartılma hatırlatıcısı.
+- Sabah bildirimi günün antrenmanını ve kahvaltıyı, 20:30 bildirimi yarının antrenmanını, ofis/ev seçimini ve buzluktan
+  çıkarılacakları söyler (Ayarlar'dan kapatılır). Web sürümünde bildirim yalnızca uygulama açıkken gelir.
 - Su bildirimindeki **"+200 ml içtim"** butonu uygulamayı açmadan su ekler.
+
+### Günün kartı (Bugün sekmesi)
+- Bugünün antrenmanı ve süresi, **Başla** düğmesi, kaçan salon günü (Yapmıştım / Bugüne al / Atla), pişirme günü hatırlatması.
+- **Bugün / Yarın** için **Evdeyim / Ofis / Ofis, dışarıda** seçimi: ofis gününde öğle yemekhaneye ya da dışarı menüsüne döner,
+  salon antrenmanı kısa sürüme geçer. "Tam antrenman yapacağım" ve "Salonu başka güne al" ile değiştirilir.
+
+### Salon programı (Antrenman sekmesi)
+- 8 haftalık, haftada 3 gün (2–4 seçilebilir): **A** göğüs ve sırt (bacak yok), **B** omuz ve sırt + 2 set RDL, **C** üst vücut
+  hacmi + 2 set leg press. Üst vücut ağırlıklı; bacak koruma düzeyinde. Kilo verirken kası ve kuvveti korumak için kurulmuştur.
+- 1. hafta alışma (2 set), 5. hafta hafif, diğerleri yükleme. Basketbol gibi bir aktiviteden önceki güne bacaksız seans gelir.
+- Her harekette kilo ve tekrar yazılır; uygulama sonraki hedefi söyler (tekrar aralığı dolunca ağırlık artar, takılınca azalır).
+- **Tam / Kısa** sürüm, makine doluysa alternatif hareket, salona gidilemeyen gün için evde tek kettlebell sürümü.
+- Yaklaşım Ağırsağlam'ın herkese açık ilkelerinden (temel hareketler, düzenli artış) ve ACSM 2026 direnç antrenmanı
+  önerilerinden yararlanır; hareket seçimi ve metin bu projeye aittir, kanalın hazır programı değildir.
 
 ### Kettlebell Haftası (Antrenman sekmesi)
 - Tek kettlebell ile 7 günlük program: alt vücut, üst vücut, aktif dinlenme, tüm vücut güç,
@@ -162,9 +178,12 @@ kayıtları uygulamaya aktarır. Aynı kayıt iki kez yazılmaz.
 
 ### Haftalık diyet planı (Plan sekmesi)
 Önceki "Haftalık diyet planı" uygulamasındaki özellikler bu uygulamaya taşındı:
+- **Kolay menü / Çeşitli menü:** Kolay menü altı yemekle döner; Pazar ~50 dk ve Çarşamba ~30 dk pişirme yeter. Her yemeğin kısa
+  tarifi öğün kartında, pişirme miktarları Hazırlık'tadır. Porsiyonlar günün hedefine göre ayarlanır.
 - **Gün:** 7 günlük öğün planı; her öğünün malzemeleri gram/adet olarak, kcal, protein, karbonhidrat, yağ ve **lif** değeriyle.
-  "Yedim" kutusu öğünü Bugün sekmesindeki kayıtlara ekler (işaret kaldırılınca çıkarır). Takviyeler (D vitamini, Omega-3,
-  magnezyum) günlük işaretlenir.
+  "Yedim" kutusu öğünü Bugün sekmesindeki kayıtlara ekler (işaret kaldırılınca çıkarır). Takviyeler
+  (kreatin, Omega-3, D vitamini, magnezyum; isteğe bağlı folik asit ve bromelain) alınma saatine göre gruplanır; sırası gelen
+  Bugün kartında tek dokunuşla "Aldım" denir. Hangilerinin kullanıldığı aynı kartta seçilir.
 - **Gün türü:** Antrenman programından ve düzenli aktivitelerden gelir. Antrenman günü whey + muz, basketbol günü öncesi
   muz + hurma, sonrası whey + süt eklenir.
 - **Ofis günleri ve öğle yemeği:** "Her hafta ofis" işaretli günlerde öğle varsayılan olarak yemekhanede (tabak kuralıyla); diğer
@@ -179,10 +198,10 @@ kayıtları uygulamaya aktarır. Aynı kayıt iki kez yazılmaz.
   azaltılır (en fazla %50, günde en fazla 300 kcal). Değişiklikler öğün kartında ve "Haftalık denge" kartında yazar.
 - **Hazırlık:** Pazar günü pişirilecek miktarlar (çiğ ağırlık), hangi kutunun hangi gün yeneceği ve buzdolabı/dondurucu
   ayrımı, adım adım akış, saklama kuralları.
-- **Alışveriş:** Haftalık alışveriş listesi (7 günlük toplam, gruplu; haftalık dengeye göre güncel); işaretler o hafta için
+- **Alışveriş:** **Listeyi paylaş** ile Notlar'a ya da mesaja gönderilir; gelecek haftanın listesi de açılır. Haftalık liste (7 günlük toplam, gruplu; haftalık dengeye göre güncel); işaretler o hafta için
   saklanır. **Kendi ürünlerim** bölümüne plan dışı ürünler (ad + miktar) eklenir, işaretlenir, silinir; geçen haftanın
   ürünleri tek dokunuşla bu haftaya kopyalanır.
-- **Hafta:** Günlük kcal/protein/lif, haftalık ortalama, tahmini harcama, açık ve beklenen kilo kaybı; takviye zamanlaması
+- **Hafta:** Günlük kcal/protein/lif, haftalık ortalama, tahmini harcama, açık ve beklenen kilo kaybı
   ve diyet kuralları.
 
 ### Vücut: kas haritası ve vücut prototipi (Vücut sekmesi)
@@ -271,6 +290,9 @@ mobile/
     parse.ts                 Türkçe doğal dil ayrıştırıcı
     model.ts                 veri modeli, hedef ve makro hesapları, kayıt işlemleri
     insights.ts              kilo trendi, harcama tahmini, seriler, öneriler
+    menu.ts                  kolay menü: yemekler, tarifler, pişirme günleri
+    supps.ts                 takviyeler: saatleri, notları, işaretleme
+    gym.ts                   salon programı: seanslar, dönemler, ağırlık önerisi
     workout.ts               Kettlebell Haftası programı ve antrenman takibi
     body.ts                  kas haritası, vücut kompozisyonu, vücut prototipi (SVG)
     core.test.ts             testler: npm run test:core
@@ -281,7 +303,7 @@ mobile/
   src/screens/               Bugün, Antrenman, Vücut, İlerleme, Ayarlar ekranları
 app/
   core.js                    çekirdeğin derlenmiş hali (elle düzenlenmez)
-  index.html, app.js, style.css, sw.js
+  index.html, app.js, day.js, style.css, sw.js
 ```
 
 Barkod ve etiket okuma kitaplıkları `app/vendor/` içindedir; `cd tools/scan-lib && npm install && npm run build` ile yeniden üretilir.
@@ -334,7 +356,6 @@ bir HTML dosyasına dönüştürür (claude.ai Artifact sayfası olarak yayınla
 
 Web sürümünde **Ayarlar → Yedek al**, mobil sürümde **Ayarlar → Yedeği paylaş** ile alınan
 metin, diğer sürümde **Yedeği içe aktar** alanına yapıştırılarak veriler taşınabilir.
-
 ## Bu repo hakkında
 
 Bu repo GitHub Pages ile yayınlanır:

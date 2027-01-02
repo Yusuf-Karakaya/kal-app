@@ -3,7 +3,7 @@
 // Her veri değişikliğinde bugün + yarın için tüm hatırlatmalar yeniden hesaplanır.
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { Data, dateKey, fmt, goalsOn, minutesOf, todayKey, totals, waterGoalOn } from './data';
+import { Data, addDays, dateKey, dayBrief, fmt, planDayMeals, tonightTodo, trainingLine, goalsOn, minutesOf, todayKey, totals, waterGoalOn } from './data';
 
 export const WATER_CATEGORY = 'water-reminder';
 const CHANNEL = 'reminders';
@@ -107,14 +107,22 @@ export function planReminders(data: Data, now = new Date()): Planned[] {
       ];
       for (const [meal, time] of meals) {
         if (dayData?.food.some((f) => f.meal === meal)) continue;
+        const pm = planDayMeals(data, key).find((m) => m.meal === meal && !m.extra);
         out.push({
           at: at(day, time),
           title: `🍽️ ${labels[meal]} vakti`,
-          body: isToday
+          body: pm ? `Planda: ${pm.name}. Yediğini tek dokunuşla işaretle.` : isToday
             ? `Ne yediğini tek cümleyle yazman yeterli. Bugün şu ana kadar ${fmt(cal)} kcal.`
             : 'Ne yediğini tek cümleyle yazman yeterli.',
         });
       }
+    }
+
+    // Sabah günün programı, akşam yarının seçimi
+    if (r.planOn !== false) {
+      const b = dayBrief(data, key), tmr = addDays(key, 1);
+      out.push({ at: at(day, r.start), title: b.title, body: b.body });
+      out.push({ at: at(day, '20:30'), title: `Yarın: ${trainingLine(data, tmr).text}`, body: ['Ofise gidip gitmeyeceğini seç.', ...tonightTodo(data, tmr).map((x) => x + '.')].join(' ') });
     }
 
     // Tartılma (o gün tartı girilmediyse)

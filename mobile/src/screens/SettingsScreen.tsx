@@ -215,7 +215,7 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
       />
     </View>
   );
-  const toggle = (label: string, key: 'waterOn' | 'mealOn' | 'summaryOn' | 'weighOn') => (
+  const toggle = (label: string, key: 'waterOn' | 'mealOn' | 'summaryOn' | 'weighOn' | 'planOn') => (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <Text style={{ color: c.text, fontSize: 16 }}>{label}</Text>
       <Switch value={!!r[key]} onValueChange={(v) => setR((x) => ({ ...x, [key]: v }))} trackColor={{ true: c.leaf, false: c.line }} />
@@ -296,6 +296,7 @@ export default function SettingsScreen({ data, permission, onSave, onRequestPerm
         <Text style={{ color: c.muted, fontSize: 12 }}>Su içtikçe ertelenir, hedefe ulaşınca o gün için durur.</Text>
         {toggle('Öğün hatırlatıcısı', 'mealOn')}
         <View style={ui.row}>{time('Kahvaltı', 'breakfast')}{time('Öğle', 'lunch')}{time('Akşam', 'dinner')}</View>
+        {toggle('Sabah günün programı, akşam yarının seçimi', 'planOn')}
         {toggle('Gün sonu özeti', 'summaryOn')}
         {toggle('Tartılma hatırlatıcısı', 'weighOn')}
         <View style={ui.row}>{time('Özet saati', 'summary')}{time('Tartılma saati', 'weigh')}</View>

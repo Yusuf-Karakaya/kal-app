@@ -92,6 +92,8 @@ export interface Reminders {
   dinner: string;
   summaryOn: boolean;
   summary: string;
+  /** Sabah günün programı, akşam yarının seçimi (varsayılan açık) */
+  planOn?: boolean;
   weighOn?: boolean;
   weigh?: string;
 }
@@ -135,7 +137,22 @@ export interface Data {
   /** Tarih -> vücut ölçüleri */
   measures?: Record<string, Measure>;
   /** Antrenman programı odağı */
-  programFocus?: 'balanced' | 'upper';
+  programFocus?: 'balanced' | 'upper' | 'gym';
+  /** Salon programı (bkz. gym.ts): 1. haftanın Pazartesisi, geçiş tarihi, önceki program, salon günleri (Pazartesi = 0) */
+  gymStart?: string;
+  gymFrom?: string;
+  gymPrev?: 'balanced' | 'upper';
+  gymDays?: number[];
+  /** Tarih -> elle seçilen seans (h: evde, off: salon yok) */
+  gymDay?: Record<string, 'A' | 'B' | 'C' | 'hA' | 'hB' | 'hC' | 'off'>;
+  /** Program tanıtım kartı kapatıldı */
+  gymHide?: boolean;
+  /** Tarih -> o gün kısa (true) ya da tam (false) sürüm; yoksa ofis gününde kısa */
+  gymShort?: Record<string, boolean>;
+  /** Asıl hareket -> seçilen alternatif */
+  gymSwap?: Record<string, string>;
+  /** Tarih -> set anahtarı -> yapılan hareket, kilo ve tekrar */
+  lifts?: Record<string, Record<string, { n: string; kg: number; r: number }>>;
   /** Düzenli dış aktiviteler */
   activities?: Activity[];
   /** Tarih -> aktivite kimliği -> yapıldı mı (tik) */
@@ -159,6 +176,8 @@ export interface Data {
     eaten: Record<string, Record<string, string>>;
     supps: Record<string, Record<string, boolean>>;
     shop: Record<string, Record<string, boolean>>;
+    menu?: 'easy' | 'classic';
+    suppOn?: Record<string, boolean>;
     lunch?: Record<string, 'box' | 'office' | 'out'>;
     outPick?: Record<string, number>;
     custom?: Record<string, { id: string; name: string; qty?: string; done?: boolean }[]>;
@@ -172,7 +191,7 @@ export const DEFAULT_DATA: Data = {
   reminders: {
     waterOn: true, waterEvery: 60, start: '09:00', end: '22:00',
     mealOn: true, breakfast: '09:30', lunch: '13:30', dinner: '20:00',
-    summaryOn: true, summary: '21:30',
+    summaryOn: true, summary: '21:30', planOn: true,
     weighOn: false, weigh: '08:00',
   },
   days: {},

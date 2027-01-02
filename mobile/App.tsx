@@ -182,7 +182,7 @@ export default function App() {
           )}
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-              {tab === 'today' && <TodayScreen data={data} dayKey={dayKey} commit={commit} onSync={() => sync(true)} syncing={syncBusy} />}
+              {tab === 'today' && <TodayScreen data={data} dayKey={dayKey} commit={commit} onOpen={setTab} onSync={() => sync(true)} syncing={syncBusy} />}
               {tab === 'workout' && <WorkoutScreen data={data} commit={commit} startTimer={setRestTimer} />}
               {tab === 'plan' && <PlanScreen data={data} commit={commit} />}
               {tab === 'body' && <BodyScreen data={data} commit={commit} />}

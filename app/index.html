@@ -59,6 +59,8 @@
 
       <div class="card macros" id="macros"></div>
 
+      <div class="card" id="dayCard"></div>
+
       <div class="card" id="quickCard"></div>
 
       <div class="insights" id="insights"></div>
@@ -113,7 +115,7 @@
     <section class="view" id="view-workout">
       <div class="wk-head">
         <div>
-          <h2 class="wk-title">Kettlebell Haftası</h2>
+          <h2 class="wk-title" id="wkTitle">Antrenman</h2>
           <p class="hint" id="wkSub"></p>
         </div>
         <div class="wk-week">
@@ -123,9 +125,11 @@
         </div>
       </div>
       <div class="seg" id="wkFocus" role="group" aria-label="Program odağı">
-        <button type="button" data-focus="balanced">Dengeli</button>
-        <button type="button" data-focus="upper">Üst vücut odaklı</button>
+        <button type="button" data-focus="gym">Salon</button>
+        <button type="button" data-focus="upper">Evde, üst vücut</button>
+        <button type="button" data-focus="balanced">Evde, dengeli</button>
       </div>
+      <div id="wkGym"></div>
       <nav class="rail" id="wkRail" aria-label="Günler"></nav>
       <div id="wkView"></div>
       <div class="card notes">
@@ -313,6 +317,7 @@
           <label>Kahvaltı <input type="time" id="rBreakfast" /></label>
           <label>Öğle <input type="time" id="rLunch" /></label>
           <label>Akşam <input type="time" id="rDinner" /></label>
+          <label class="switch full"><input type="checkbox" id="rPlanOn" /> Sabah günün programı, akşam yarının seçimi</label>
           <label class="switch full"><input type="checkbox" id="rSummaryOn" /> Gün sonu özeti</label>
           <label>Özet saati <input type="time" id="rSummary" /></label>
           <label class="switch full"><input type="checkbox" id="rWeighOn" /> Tartılma hatırlatıcısı</label>
@@ -464,6 +469,7 @@
   <script src="core.js"></script>
   <script src="scan.js"></script>
   <script src="quick.js"></script>
+  <script src="day.js"></script>
   <script src="goal.js"></script>
   <script src="fs.js"></script>
   <script src="app.js"></script>

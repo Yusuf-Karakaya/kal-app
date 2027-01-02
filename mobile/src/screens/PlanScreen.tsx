@@ -1,10 +1,11 @@
 // Haftalık diyet planı: gün planı ("yedim" → günlüğe ekler), pazar hazırlığı, alışveriş listesi, haftalık özet
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import {
-  DAILY_SUPPS, DIET_RULES, Data, FISH_MIN, addShopCustom, copyShopCustomFromLastWeek, customShop, removeShopCustom, toggleShopCustom, LUNCH_LABEL, LUNCH_SHORT, LunchMode, OFFICE_RULES, OUT_MENUS, OUT_RULES, lunchModeOf, outPickOf, setLunchMode, setOutPick, PLAN_DAY_LABEL, PLAN_FOODS, PREP_STEPS, PlanDayKind, STORAGE_RULES, SUPPLEMENTS,
+  EASY_DISHES, EASY_RULES, easyPrep, isEasyMenu, setMenu, shoppingText,
+  DIET_RULES, Data, FISH_MIN, addShopCustom, copyShopCustomFromLastWeek, customShop, removeShopCustom, toggleShopCustom, LUNCH_LABEL, LUNCH_SHORT, LunchMode, OFFICE_RULES, OUT_MENUS, OUT_RULES, lunchModeOf, outPickOf, setLunchMode, setOutPick, PLAN_DAY_LABEL, PLAN_FOODS, PREP_STEPS, PlanDayKind, STORAGE_RULES, SUPPLEMENTS,
   WEEKDAYS, addDays, amountText, clearShop, fmt, fmt1, keyToDate, macroOf, planActive, goalsOn, planDayKind, planDayMeals, planDayTotal, planEaten,
-  planEatenTotal, planOf, planWeekSummary, prepSummary, shoppingList, suppTaken, todayKey, toggleOffice, togglePlanMeal,
+  planEatenTotal, planOf, planWeekSummary, prepSummary, shoppingList, suppTaken, suppPlan, suppOn, setSuppOn, takeSupps, todayKey, toggleOffice, togglePlanMeal,
   toggleShopItem, toggleSupp, weekStart, weekdayOf,
 } from '../data';
 import { Btn, Card, Input, Segmented, useTheme } from '../ui';
@@ -88,9 +89,13 @@ export default function PlanScreen({ data, commit }: { data: Data; commit: (d: D
         </View>
       </View>
       <Segmented options={SECTIONS} value={sec} onChange={setSec} />
+      {(sec === 'gun' || sec === 'hazirlik') && (
+        <Segmented options={[{ value: 'easy' as const, label: 'Kolay menü' }, { value: 'classic' as const, label: 'Çeşitli menü' }]} value={isEasyMenu(data) ? 'easy' : 'classic'}
+          onChange={(v) => commit(setMenu(data, v), v === 'easy' ? 'Kolay menüye geçildi' : 'Çeşitli menüye geçildi')} />
+      )}
       {sec === 'gun' && <DayView data={data} commit={commit} k={key} setKey={setKey} />}
-      {sec === 'hazirlik' && <PrepView data={data} />}
-      {sec === 'liste' && <ShopView data={data} commit={commit} k={key} />}
+      {sec === 'hazirlik' && (isEasyMenu(data) ? <EasyPrepView data={data} /> : <PrepView data={data} />)}
+      {sec === 'liste' && <ShopView data={data} commit={commit} k={key} next={ws === weekStart(tk) ? () => setKey(addDays(ws, 7)) : undefined} />}
       {sec === 'hafta' && <WeekView data={data} k={key} open={(k) => { setKey(k); setSec('gun'); }} />}
     </View>
   );
@@ -107,6 +112,7 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
   const eaten = planEatenTotal(data, k);
   const future = k > tk;
   const kind = planDayKind(data, k);
+  const supSabah = (suppPlan(data, k).find((g) => g.slot === 'sabah')?.items ?? []).map((x) => x.name).join(', ');
   return (
     <>
       <View style={s.rail}>
@@ -158,28 +164,34 @@ function DayView({ data, commit, k, setKey }: { data: Data; commit: (d: Data, ms
               {m.items.map(([id, g]) => <Row key={id} left={PLAN_FOODS[id].n} right={amountText(id, g)} />)}
             </View>
             <Text style={{ color: c.muted, fontSize: 12 }}>
-              {fmt(x.k)} kcal · P {fmt(x.p)} · K {fmt(x.c)} · Y {fmt(x.f)} · Lif {fmt(x.l)}{m.sup ? ' · + D vit, Omega-3' : ''}
+              {fmt(x.k)} kcal · P {fmt(x.p)} · K {fmt(x.c)} · Y {fmt(x.f)} · Lif {fmt(x.l)}{m.sup && supSabah ? ` · + ${supSabah}` : ''}
             </Text>
             {m.store || m.note ? <Text style={{ color: c.muted, fontSize: 12 }}>{m.store ? `📦 ${m.store}` : '💡'}{m.note ? ` ${m.store ? '· ' : ''}${m.note}` : ''}</Text> : null}
+            {m.box && EASY_DISHES[m.box] ? <Recipe title="Tarif" steps={EASY_DISHES[m.box].steps} /> : null}
           </Card>
         );
       })}
       {lunchModeOf(data, k) === 'office' ? <Card title="Yemekhane tabak kuralı"><Bullets items={OFFICE_RULES} /></Card> : null}
       {lunchModeOf(data, k) === 'out' ? <Card title="Dışarıda yerken"><Bullets items={OUT_RULES} /></Card> : null}
       <Card title="Takviyeler">
-        {DAILY_SUPPS.map((id) => {
-          const sp = SUPPLEMENTS.find((x) => x.id === id)!;
-          const on = suppTaken(data, k, id);
-          return (
-            <View key={id} style={[s.row, { borderColor: c.line }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: c.text, fontWeight: '700' }}>{sp.name}</Text>
-                <Text style={{ color: c.muted, fontSize: 12 }}>{sp.when}</Text>
-              </View>
-              <Check on={on} disabled={future} label={sp.name} onPress={() => commit(toggleSupp(data, k, id))} />
+        {suppPlan(data, k).map((g) => (
+          <View key={g.slot}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36, marginTop: 6 }}>
+              <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>{g.title}</Text>
+              {g.items.length > 1 && !g.done && !future && <Btn kind="ghost" label="Hepsini aldım" onPress={() => commit(takeSupps(data, k, g.items.map((x) => x.id)), 'Takviyeler işaretlendi')} />}
             </View>
-          );
-        })}
+            {g.items.map((sp) => (
+              <View key={sp.id} style={[s.row, { borderColor: c.line }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.text, fontWeight: '700' }}>{sp.name}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{sp.when}</Text>
+                </View>
+                <Check on={suppTaken(data, k, sp.id)} disabled={future} label={sp.name} onPress={() => commit(toggleSupp(data, k, sp.id))} />
+              </View>
+            ))}
+          </View>
+        ))}
+        <SuppNotes data={data} commit={commit} />
       </Card>
     </>
   );
@@ -207,6 +219,69 @@ function LunchPicker({ data, commit, k }: { data: Data; commit: (d: Data, msg?: 
         );
       })}
     </View>
+  );
+}
+
+/** Hangi takviyeler kullanılıyor ve kısa notları */
+function SuppNotes({ data, commit }: { data: Data; commit: (d: Data, msg?: string) => void }) {
+  const c = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 10, marginTop: 8 }}>
+      <Btn kind="ghost" label={open ? 'Kapat' : 'Kullandıklarımı seç ve notlar'} onPress={() => setOpen(!open)} />
+      {open && SUPPLEMENTS.map((sp) => (
+        <View key={sp.id} style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: c.text, fontWeight: '700' }}>{sp.name}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, lineHeight: 17 }}>{sp.when}. {sp.why}</Text>
+          </View>
+          {!sp.inPlan && <Check on={suppOn(data, sp.id)} label={`${sp.name} kullanıyorum`} onPress={() => commit(setSuppOn(data, sp.id, !suppOn(data, sp.id)), 'Takviye listesi güncellendi')} />}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Recipe({ title, sub, steps }: { title: string; sub?: string; steps: string[] }) {
+  const c = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={{ flex: 1, color: sub ? c.text : c.leaf, fontWeight: '600' }}>{title}</Text>
+        {sub ? <Text style={{ color: c.muted, fontSize: 12 }}>{sub}</Text> : null}
+        <Text style={{ color: c.leaf }}>{open ? '⌃' : '⌄'}</Text>
+      </Pressable>
+      {open && <Steps steps={steps} />}
+    </View>
+  );
+}
+function Steps({ steps }: { steps: string[] }) {
+  const c = useTheme();
+  return <View style={{ gap: 6 }}>{steps.map((x, i) => <Text key={x} style={{ color: c.text, lineHeight: 20 }}>{i + 1}. {x}</Text>)}</View>;
+}
+
+/** Kolay menü: iki kısa pişirme ve yerken hazırlananlar */
+function EasyPrepView({ data }: { data: Data }) {
+  const c = useTheme();
+  const p = easyPrep(data);
+  return (
+    <>
+      {p.sessions.map((x) => (
+        <Card key={x.day} title={`${x.title} pişirmesi · ~${x.min} dk`}>
+          {x.dishes.map((d) => (
+            <View key={d.id} style={{ gap: 6 }}>
+              <Text style={{ color: c.text, fontWeight: '700', marginTop: 6 }}>{d.name}, {d.portions} porsiyon</Text>
+              <View>{d.amounts.map((a) => <Row key={a.name} left={a.name} right={a.amount} />)}</View>
+              <Steps steps={d.steps} />
+            </View>
+          ))}
+          <Text style={{ color: c.muted, fontSize: 12 }}>{x.tip}</Text>
+        </Card>
+      ))}
+      <Card title="Yerken hazırlananlar">{p.quick.map((q) => <Recipe key={q.id} title={q.name} sub={`${q.days.join(', ')} · ${q.min} dk`} steps={q.steps} />)}</Card>
+      <Card title="İşi kolaylaştıranlar"><Bullets items={EASY_RULES} /></Card>
+    </>
   );
 }
 
@@ -248,7 +323,7 @@ function PrepView({ data }: { data: Data }) {
   );
 }
 
-function ShopView({ data, commit, k }: { data: Data; commit: (d: Data, msg?: string) => void; k: string }) {
+function ShopView({ data, commit, k, next }: { data: Data; commit: (d: Data, msg?: string) => void; k: string; next?: () => void }) {
   const c = useTheme();
   const groups = shoppingList(data, k);
   const all = groups.flatMap((g) => g.items);
@@ -257,6 +332,10 @@ function ShopView({ data, commit, k }: { data: Data; commit: (d: Data, msg?: str
     <>
     <Card title={`Haftalık alışveriş listesi · ${done}/${all.length}`}>
       <Text style={{ color: c.muted, fontSize: 12 }}>Ev öğünleri, kutular ve ek öğünler için 7 günlük toplam (çiğ ağırlık). Yemekhane hariç. İşaretler bu hafta için saklanır.</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn label="Listeyi paylaş" onPress={() => { Share.share({ message: shoppingText(data, k) }).catch(() => {}); }} />
+        {next && <Btn kind="ghost" label="Gelecek hafta" onPress={next} />}
+      </View>
       {groups.map((g) => (
         <View key={g.title}>
           <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: 8 }}>{g.title}</Text>
@@ -364,14 +443,6 @@ function WeekView({ data, k, open }: { data: Data; k: string; open: (k: string) 
         <Text style={{ color: c.muted, fontSize: 12 }}>Satıra dokununca o günün planı açılır. Gün türü antrenman programından ve düzenli aktivitelerden gelir; harcama profilinden hesaplanır.</Text>
       </Card>
       <Balance data={data} k={k} />
-      <Card title="Takviye zamanlaması">
-        {SUPPLEMENTS.map((sp) => (
-          <View key={sp.id}>
-            <Text style={{ color: c.text }}><Text style={{ fontWeight: '700' }}>{sp.name}</Text> — {sp.when}</Text>
-            <Text style={{ color: c.muted, fontSize: 12 }}>{sp.why}</Text>
-          </View>
-        ))}
-      </Card>
       <Card title="Kurallar"><Bullets items={DIET_RULES} /></Card>
     </>
   );

@@ -4,9 +4,12 @@ import Svg, { Circle } from 'react-native-svg';
 import {
   ACTIVITY_TYPES, Activity, Data, FOCUS_LABEL, Focus, GYM_PROGRAMS, PROGRESSION_NOTES, activitiesOn, activityDone, activityKcal, activitySkipped,
   addDayActivity, addDays, burnedKcal, gymProgramOf, isDayActivity, removeDayActivity, setGymProgram,
-  dayProgress, exKey, fmt, keyToDate, programFor, programOf, resetWorkoutDay, todayKey, toggleActivity, toggleActivitySkip, toggleSet, videoUrl,
+  dayProgress, exKey, fmt, keyToDate, programFor, programWeek, resetWorkoutDay, todayKey, toggleActivity, toggleActivitySkip, toggleLiftSet, videoUrl,
+  Exercise, GYM_NOTES, completeDay, focusOn,
   weekProgress,
 } from '../data';
+import { GymOffer, startGymProgram } from './DayCard';
+import { AltPicker, GymPhaseCard, GymSlotPicker, LiftRow } from './GymParts';
 import { Btn, Card, Input, Segmented, styles as ui, useTheme } from '../ui';
 
 const ACT_DEFAULT_MIN: Record<Activity['type'], number> = { gym: 75, basketball: 90, football: 90, running: 40, cycling: 60, swimming: 45, walking: 40, other: 60 };
@@ -32,6 +35,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
   const focus: Focus = data.programFocus ?? 'balanced';
   const changeFocus = (f: Focus) => {
     if (f === focus) return;
+    if (f === 'gym') { startGymProgram(data, commit); return; }
     Alert.alert(
       f === 'upper' ? 'Üst vücut odaklı programa geçilsin mi?' : 'Dengeli programa dönülsün mü?',
       f === 'upper'
@@ -44,9 +48,10 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
   const burn = burnedKcal(data, key);
   const sets = data.workouts?.[key] ?? {};
 
-  const onSet = (ek: string, si: number, rest: number, name: string, of: number) => {
+  const onSet = (ek: string, si: number, x: Exercise) => {
+    const { rest, n: name, s: of } = x;
     const wasOn = !!sets[ek]?.[si];
-    commit(toggleSet(data, key, ek, si));
+    commit(toggleLiftSet(data, key, ek, si, x));
     if (!wasOn && rest && key === tk) startTimer({ end: Date.now() + rest * 1000, total: rest, label: `${name} · set ${si + 1}/${of}` });
   };
 
@@ -54,9 +59,9 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
     <View style={{ gap: 14 }}>
       <View style={s.head}>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: c.text }]}>Kettlebell Haftası</Text>
+          <Text style={[s.title, { color: c.text }]}>{focus === 'gym' ? 'Salon programı' : 'Kettlebell haftası'}</Text>
           <Text style={{ color: c.muted, fontSize: 13 }}>
-            Tek {kb} kg kettlebell · {FOCUS_LABEL[focus].toLocaleLowerCase('tr-TR')} · bu hafta {week.sessions}/{week.planned} antrenman
+            {focus === 'gym' ? '' : `Tek ${kb} kg kettlebell, `}bu hafta {week.sessions}/{week.planned} antrenman
             {week.activityPlanned ? ` · ${week.activityDone}/${week.activityPlanned} aktivite` : ''}
           </Text>
         </View>
@@ -69,9 +74,9 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
             <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{Math.round(week.ratio * 100)}%</Text>
           </View>
           <Pressable
-            onPress={() => { const k = addDays(key, 7); setKey(k > tk ? tk : k); }}
-            disabled={addDays(week.monday, 7) > tk}
-            style={[s.navBtn, { borderColor: c.line, backgroundColor: c.card, opacity: addDays(week.monday, 7) > tk ? 0.35 : 1 }]}
+            onPress={() => { const k = addDays(key, 7); const max = addDays(tk, 7); setKey(k > max ? max : k); }}
+            disabled={addDays(week.monday, 7) > addDays(tk, 7)}
+            style={[s.navBtn, { borderColor: c.line, backgroundColor: c.card, opacity: addDays(week.monday, 7) > addDays(tk, 7) ? 0.35 : 1 }]}
             accessibilityLabel="Sonraki hafta"
           >
             <Text style={{ color: c.text, fontSize: 18 }}>›</Text>
@@ -79,10 +84,12 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
         </View>
       </View>
 
-      <Segmented options={[{ value: 'balanced' as Focus, label: 'Dengeli' }, { value: 'upper' as Focus, label: 'Üst vücut odaklı' }]} value={focus} onChange={changeFocus} />
+      <Segmented options={[{ value: 'gym' as Focus, label: 'Salon' }, { value: 'upper' as Focus, label: 'Evde, üst vücut' }, { value: 'balanced' as Focus, label: 'Evde, dengeli' }]} value={focus} onChange={changeFocus} />
+      {focus !== 'gym' && !data.gymHide && <Card><GymOffer data={data} commit={commit} /></Card>}
+      <GymPhaseCard data={data} commit={commit} k={key} />
 
       <View style={s.rail}>
-        {programOf(data).map((d, i) => {
+        {programWeek(data, key).map((d, i) => {
           const k = addDays(week.monday, i);
           const dp = dayProgress(data, k);
           const on = k === key;
@@ -94,7 +101,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
                 <Text key={a.id} style={[s.actBadge, { opacity: activityDone(data, k, a.id) ? 1 : 0.5 }]}>{ACTIVITY_TYPES[a.type].icon}</Text>
               ))}
               <Text style={{ color: on ? c.bg : c.text, fontWeight: '800', fontSize: 13 }}>{d.k}</Text>
-              <Text style={{ color: on ? c.bg : c.muted, fontSize: 9 }}>{d.rest ? '—' : `${dp.total} set`}</Text>
+              <Text style={{ color: on ? c.bg : c.muted, fontSize: 9 }}>{d.rest ? '—' : d.light ? 'hafif' : d.kp?.[0] === 'g' ? `salon ${d.kp[1]}` : d.kp?.[0] === 'h' ? 'evde' : `${dp.total} set`}</Text>
               <View style={[s.dayBar, { backgroundColor: c.line }]}>
                 <View style={{ width: `${dp.ratio * 100}%`, height: '100%', backgroundColor: c.leaf }} />
               </View>
@@ -119,6 +126,8 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
           </View>
         )}
       </View>
+
+      <GymSlotPicker data={data} commit={commit} k={key} />
 
       {activitiesOn(data, key).map((a) => {
         const ty = ACTIVITY_TYPES[a.type];
@@ -161,7 +170,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
               }} />
           )}
           </View>
-          {a.type === 'gym' && !skipped && (() => {
+          {a.type === 'gym' && !skipped && focusOn(data, key) !== 'gym' && (() => {
             const gp = gymProgramOf(data, key, a.id);
             const prog = gp === 'free' ? null : GYM_PROGRAMS[gp];
             return (
@@ -198,7 +207,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
             <Text style={{ color: c.muted }}>Süre (dk)</Text>
             <Input value={addMin} onChangeText={setAddMin} keyboardType="number-pad" style={{ width: 80 }} />
           </View>
-          {addType === 'gym' && <Segmented options={GYM_OPTS} value={addGym} onChange={setAddGym} />}
+          {addType === 'gym' && focusOn(data, key) !== 'gym' && <Segmented options={GYM_OPTS} value={addGym} onChange={setAddGym} />}
           <Text style={{ color: c.muted, fontSize: 12 }}>
             {key <= tk ? '"Gittim" olarak işaretlenir ve program buna göre düzenlenir.' : 'Gelecek gün: planlı eklenir, o gün gelince işaretlersin.'} Yalnızca bu güne eklenir; her hafta olacaksa Ayarlar → Düzenli aktiviteler.
           </Text>
@@ -218,7 +227,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
           <Text style={{ color: c.text, fontSize: 13, lineHeight: 19 }}>{n}</Text>
         </View>
       ))}
-      {p.optional && <Text style={{ color: c.muted, fontSize: 12 }}>Kettlebell bugün isteğe bağlı. Yaparsan 20–25 dakikada bitir.</Text>}
+      {p.optional && <Text style={{ color: c.muted, fontSize: 12 }}>Programdaki antrenman bugün isteğe bağlı. Yaparsan 20–25 dakikada bitir.</Text>}
 
       {p.rest ? (
         <Card>
@@ -233,7 +242,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
             <Text style={[s.blockT, { color: c.muted }]}>{b.t.toLocaleUpperCase('tr-TR')}</Text>
             {b.ex.map((x, ei) => {
               if (x.skip) return null;
-              const ek = exKey(bi, ei, data);
+              const ek = exKey(bi, ei, data, p);
               const arr = sets[ek] ?? [];
               const all = arr.filter(Boolean).length === x.s;
               const vid = videoUrl(x.n);
@@ -243,7 +252,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{x.n}</Text>
                       <Text style={{ color: c.muted, fontSize: 12 }}>
-                        <Text style={{ color: c.text, fontWeight: '700' }}>{x.s} × {x.r}</Text>{x.rest ? ` · ${x.rest} sn dinlenme` : ''}
+                        <Text style={{ color: c.text, fontWeight: '700' }}>{x.s === 1 && x.r.includes('dk') ? x.r : `${x.s} × ${x.r}`}</Text>{x.rest ? ` · ${x.rest} sn dinlenme` : ''}
                       </Text>
                     </View>
                     {vid ? (
@@ -255,14 +264,15 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
                       <Text style={{ color: c.muted, fontSize: 12 }}>Form</Text>
                     </Pressable>
                   </View>
-                  {openTip === ek && <Text style={[s.tip, { backgroundColor: c.sunk, color: c.text }]}>{x.tip}</Text>}
+                  {openTip === ek && <><Text style={[s.tip, { backgroundColor: c.sunk, color: c.text }]}>{x.tip}</Text><AltPicker data={data} commit={commit} x={x} /></>}
+                  {x.lift && <LiftRow data={data} commit={commit} k={key} x={x} ek={ek} />}
                   <View style={s.sets}>
                     {Array.from({ length: x.s }, (_, si) => {
                       const on = !!arr[si];
                       return (
                         <Pressable
                           key={si}
-                          onPress={() => onSet(ek, si, x.rest, x.n, x.s)}
+                          onPress={() => onSet(ek, si, x)}
                           accessibilityLabel={`Set ${si + 1}`}
                           accessibilityState={{ checked: on }}
                           style={[s.set, { borderColor: on ? c.leaf : c.line, borderStyle: on ? 'solid' : 'dashed', backgroundColor: on ? c.leafSoft : 'transparent' }]}
@@ -271,7 +281,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
                         </Pressable>
                       );
                     })}
-                    <Text style={{ marginLeft: 'auto', color: c.muted, fontSize: 12 }}>{x.kg ? `${kb} kg` : 'vücut ağırlığı'}</Text>
+                    {!x.lift && !x.met && <Text style={{ marginLeft: 'auto', color: c.muted, fontSize: 12 }}>{x.kg ? `${kb} kg` : 'vücut ağırlığı'}</Text>}
                   </View>
                 </View>
               );
@@ -285,6 +295,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
           Bugün atlanan: {(p.blocks ?? []).flatMap((bl) => bl.ex.filter((x) => x.skip).map((x) => x.n)).join(', ')}
         </Text>
       )}
+      {!p.rest && key <= tk && prog.ratio < 1 && <Btn label="Hepsini yaptım" onPress={() => commit(completeDay(data, key), 'Antrenman tamamlandı 💪')} />}
       {!p.rest && (
         <Pressable
           onPress={() => Alert.alert('Günün setleri sıfırlansın mı?', undefined, [
@@ -297,7 +308,7 @@ export default function WorkoutScreen({ data, commit, startTimer }: Props) {
       )}
 
       <Card title="Nasıl ilerlersin">
-        {[...PROGRESSION_NOTES, 'Set kutusuna dokunduğunda dinlenme sayacı başlar. Antrenman yaptığın gün su hedefin 500 ml artar.'].map((n) => (
+        {[...(focus === 'gym' ? GYM_NOTES : PROGRESSION_NOTES), 'Set kutusuna dokunduğunda dinlenme sayacı başlar. Antrenman yaptığın gün su hedefin 500 ml artar.'].map((n) => (
           <Text key={n} style={{ color: c.muted, fontSize: 13 }}>• {n}</Text>
         ))}
       </Card>

@@ -3,8 +3,11 @@
 // kullanıcı verisinde (cihazda, kilit açıksa şifreli) saklanır.
 import { Data, Meal, addDays, addFoodEntry, calcGoals, keyToDate, removeEntry, todayKey, totals, uid } from './model';
 import { fold } from './parse';
-import { activitiesOn, activitySkipped, goalsOn, programFor } from './workout';
+import { activitiesOn, activitySkipped, dayMinutes, goalsOn, programFor } from './workout';
+import { isGymShort } from './gym';
 import { minCalOf, planActive, planTdee } from './target';
+import { suppNames, suppPlan } from './supps';
+import { EASY_COOK, EASY_DISHES, EASY_FIXED, EASY_STORE, EASY_WEEK } from './menu';
 
 /** Plan malzemesi: 100 g başına (kcal, protein, karb, yağ, lif). Çiğ/kuru ağırlık belirtilmişse tartım o hâliyle. */
 export interface PlanFood { n: string; k: number; p: number; c: number; f: number; l: number; unit?: string; unitG?: number }
@@ -107,6 +110,7 @@ export const WEEK_FIXED: [FixedMeal, FixedMeal][] = [
 
 /** Pazar günü toplu pişirilen kutular (1 kutu = 1 öğün). Tavuk ve balık ağırlıklı. */
 export const BOXES: Record<string, { name: string; items: PlanItem[]; freeze: boolean; note?: string }> = {
+  ...EASY_DISHES,
   tavukTP: { name: 'Limonlu fırın tavuk + tatlı patates + brokoli', items: [['tavuk', 180], ['tPatates', 250], ['brokoli', 200], ['zeytinyagi', 5]], freeze: true },
   kofte: { name: 'Tavuk köfte + bulgur pilavı + fırın sebze', items: [['tavuk', 180], ['bulgur', 60], ['sebze', 250], ['zeytinyagi', 5]], freeze: true },
   somon: { name: 'Fırın somon + tatlı patates + salata', items: [['somon', 160], ['tPatates', 250], ['salata', 150], ['domSal', 100]], freeze: true, note: 'Salata ayrı kapta, sos yerken.' },
@@ -180,15 +184,6 @@ const EXTRAS: Record<PlanDayKind, FixedMeal[]> = {
   rest: [],
 };
 
-export const SUPPLEMENTS = [
-  { id: 'd3', name: 'D vitamini', when: 'Kahvaltıda, yağlı öğünle', why: 'Yağda çözünür; yağ içeren öğünle emilimi daha iyi. Dozu etiketteki/doktorunun önerdiği gibi; yılda bir 25(OH)D kan değerine baktır.' },
-  { id: 'omega3', name: 'Omega-3', when: 'Kahvaltıda (ya da akşam yemeğinde) yemekle', why: 'Yemekle alınca emilim artar, balık geğirmesi azalır. Balık yenen günlerde de bırakma.' },
-  { id: 'mg', name: 'Magnezyum', when: 'Yatmadan ~1 saat önce', why: 'Bisglisinat/sitrat formu tercih. Antrenman ve basket günlerinde terle kayıp artar; akşam alımı uykuya da iyi gelir.' },
-  { id: 'whey', name: 'Whey', when: 'Antrenman sonrası (plana dahil)', why: 'Günlük protein hedefini tamamlamak için; ayrıca takviye gibi sayma, kalorisi öğünde hesaplı.' },
-];
-/** Günlük işaretlenen takviyeler */
-export const DAILY_SUPPS = ['d3', 'omega3', 'mg'];
-
 export const DIET_RULES = [
   'Tartıyı öğün planındaki çiğ/kuru ağırlıkla yap; pişince değişir.',
   'Yağı ölçerek kullan (1 yk = 10 g = 88 kcal). Gizli kalorinin çoğu buradan gelir.',
@@ -217,10 +212,24 @@ export interface PlanState {
   outPick?: Record<string, number>;
   /** Hafta (Pazartesi tarihi) -> kendi eklenen alışveriş ürünleri */
   custom?: Record<string, ShopCustom[]>;
+  /** Menü: kolay (az malzeme, iki kısa pişirme) ya da çeşitli (pazar kutuları) */
+  menu?: 'easy' | 'classic';
+  /** Takviye -> kullanılıyor mu (yazılmamışsa varsayılan, bkz. supps.ts) */
+  suppOn?: Record<string, boolean>;
 }
 export interface ShopCustom { id: string; name: string; qty?: string; done?: boolean }
 export const DEFAULT_PLAN: PlanState = { office: [false, false, false, false, false, false, false], eaten: {}, supps: {}, shop: {}, lunch: {}, outPick: {} };
 export const planOf = (data: Data): PlanState => ({ ...DEFAULT_PLAN, ...(data.plan ?? {}) });
+
+export const isEasyMenu = (data: Data) => planOf(data).menu === 'easy';
+export const MENU_LABEL = { easy: 'Kolay', classic: 'Çeşitli' } as const;
+/** Menüyü değiştirir; yenen öğünlerin günlükteki kayıtları durur, yalnızca plandaki işaretleri bugünden itibaren kalkar */
+export function setMenu(data: Data, menu: 'easy' | 'classic', tk = todayKey()): Data {
+  const plan = planOf(data);
+  if ((plan.menu ?? 'classic') === menu) return data;
+  return { ...data, plan: { ...plan, menu, eaten: Object.fromEntries(Object.entries(plan.eaten).filter(([k]) => k < tk)) } };
+}
+const fixedOf = (data: Data) => (isEasyMenu(data) ? EASY_FIXED : WEEK_FIXED);
 
 /* ---------- hesaplar ---------- */
 export interface Macro { k: number; p: number; c: number; f: number; l: number }
@@ -254,6 +263,16 @@ const storeOf = (d: number, freeze: boolean) => (d === 6 ? 'Taze (hazırlık gü
 export function boxPlan(data: Data): Record<number, PlanMeal[]> {
   const office = planOf(data).office;
   const map: Record<number, PlanMeal[]> = {};
+  if (isEasyMenu(data)) {
+    for (const d of PREP_ORDER) {
+      map[d] = (office[d] ? [1] : [0, 1]).map((j) => {
+        const id = EASY_WEEK[d][j], b = EASY_DISHES[id];
+        const store = EASY_STORE[d][j];
+        return { t: `${j ? 'Akşam' : 'Öğle'} · Ev`, name: b.name, items: b.items, box: id, store: store === 'Yerken hazırla' ? `${store} · ${b.min} dk` : store, meal: j ? 'aksam' : 'ogle' } as PlanMeal;
+      });
+    }
+    return map;
+  }
   let n = 0;
   for (const d of PREP_ORDER) {
     map[d] = (office[d] ? ['Akşam'] : ['Öğle', 'Akşam']).map((t) => {
@@ -268,7 +287,7 @@ export function boxPlan(data: Data): Record<number, PlanMeal[]> {
 /** Bir tarihin planlı öğünleri: kahvaltı, öğle, ara, (ek öğünler), akşam */
 function baseDayMeals(data: Data, key: string): PlanMeal[] {
   const i = weekdayOf(key);
-  const [kah, ara] = WEEK_FIXED[i];
+  const [kah, ara] = fixedOf(data)[i];
   const bx = boxPlan(data)[i];
   const office = planOf(data).office[i];
   const mode = lunchModeOf(data, key);
@@ -280,8 +299,9 @@ function baseDayMeals(data: Data, key: string): PlanMeal[] {
   } else if (!office) lunch = bx[0];
   else {
     // Ofis günü evden kutu: hazırlıkta bu güne öğle kutusu yok; fazladan bir kutu gerekir
-    const b = BOXES.tavukTP;
-    lunch = { t: 'Öğle · Kutu', name: b.name, items: b.items, box: 'tavukTP', store: 'Fazladan kutu', note: 'Bu gün için öğle kutusu planlanmamıştı; hazırlıkta bir kutu fazla yap.', meal: 'ogle' };
+    const id = isEasyMenu(data) ? EASY_WEEK[i][0] : 'tavukTP';
+    const b = BOXES[id];
+    lunch = { t: 'Öğle · Kutu', name: b.name, items: b.items, box: id, store: 'Fazladan kutu', note: 'Bu gün için öğle kutusu planlanmamıştı; hazırlıkta bir kutu fazla yap.', meal: 'ogle' };
   }
   if (!office && mode !== 'box') lunch = { ...lunch, note: [lunch.note, 'Bu günün öğle kutusu dolapta kalır; ertesi gün ya da akşam yiyebilirsin.'].filter(Boolean).join(' ') };
   const dinner = bx[bx.length - 1];
@@ -317,9 +337,9 @@ function fitMeals(meals: PlanMeal[], cal: number, prot: number): PlanMeal[] {
   }
   return out;
 }
-/** Hedef planı sürüyorsa günün öğünleri o günün hedefine göre, değilse olduğu gibi */
+/** Hedef planı sürüyorsa ya da kolay menüde günün öğünleri o günün hedefine göre, değilse olduğu gibi */
 function fitDay(data: Data, key: string, meals: PlanMeal[], cut = 0): PlanMeal[] {
-  if (!planActive(data, key)) return meals;
+  if (!planActive(data, key) && !isEasyMenu(data)) return meals;
   const g = goalsOn(data, key);
   return fitMeals(meals, Math.max(minCalOf(data.profile), g.cal - cut), g.p);
 }
@@ -374,8 +394,8 @@ export function weekPlan(data: Data, key: string, tk = todayKey()): WeekPlan {
   const cap = Math.max(FISH_MAX, days.reduce((a, d) => a + d.meals.filter((m) => m.box && isFishMeal(m)).length, 0));
   let fish = 0;
   const editable = (d: WeekDayPlan, j: number) => d.key >= tk && !planEaten(data, d.key, j);
-  const nonFishBoxes = ['tavukTP', 'kofte', 'corba'];
-  const pickChicken = (d: WeekDayPlan) => nonFishBoxes.find((id) => !d.meals.some((m) => m.box === id)) ?? 'tavukTP';
+  const nonFishBoxes = isEasyMenu(data) ? ['kFirin', 'kKofte', 'kSote'] : ['tavukTP', 'kofte', 'corba'];
+  const pickChicken = (d: WeekDayPlan) => nonFishBoxes.find((id) => !d.meals.some((m) => m.box === id)) ?? nonFishBoxes[0];
 
   days.forEach((d, i) => {
     const lunchI = 1;
@@ -443,7 +463,7 @@ export function weekPlan(data: Data, key: string, tk = todayKey()): WeekPlan {
   if (surplus > 150 && rest.length) {
     perDayCut = Math.min(300, Math.round(surplus / rest.length / 10) * 10);
     for (const d of rest) {
-      if (planActive(data, d.key)) {
+      if (planActive(data, d.key) || isEasyMenu(data)) {
         d.meals = fitDay(data, d.key, unfit[days.indexOf(d)], Math.min(200, perDayCut));
         continue;
       }
@@ -541,11 +561,6 @@ export const toggleOffice = (data: Data, weekday: number): Data => {
   return { ...data, plan: { ...plan, office } };
 };
 
-export const suppTaken = (data: Data, key: string, id: string) => !!planOf(data).supps[key]?.[id];
-export const toggleSupp = (data: Data, key: string, id: string): Data => {
-  const plan = planOf(data);
-  return { ...data, plan: { ...plan, supps: { ...plan.supps, [key]: { ...(plan.supps[key] ?? {}), [id]: !suppTaken(data, key, id) } } } };
-};
 
 /** Malzeme miktarını okunur yazar: "3 adet (165 g)", "250 ml", "1,2 kg" */
 export function amountText(id: string, g: number, shop = false): string {
@@ -616,6 +631,42 @@ export function copyShopCustomFromLastWeek(data: Data, key: string): Data {
   return setCustom(data, key, [...cur, ...prev.filter((x) => !have.has(x.name.toLocaleLowerCase('tr-TR'))).map((x) => ({ id: uid(), name: x.name, ...(x.qty ? { qty: x.qty } : {}) }))]);
 }
 
+/** Paylaşmak ya da nota yapıştırmak için düz metin liste (alınanlar hariç) */
+export function shoppingText(data: Data, key: string): string {
+  const d = (k: string) => keyToDate(k).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
+  const ws = weekStart(key);
+  const out = [`Alışveriş listesi · ${d(ws)} – ${d(addDays(ws, 6))}`];
+  for (const g of shoppingList(data, key)) {
+    const it = g.items.filter((x) => !x.checked);
+    if (it.length) out.push('', g.title, ...it.map((x) => `- ${x.name}: ${x.amount}`));
+  }
+  const own = customShop(data, key).filter((x) => !x.done);
+  if (own.length) out.push('', 'Kendi ürünlerim', ...own.map((x) => `- ${x.name}${x.qty ? ': ' + x.qty : ''}`));
+  return out.join('\n');
+}
+
+/** Kolay menünün pişirme günleri: porsiyon sayısı ve çiğ miktarlar (ofis günleri ve hedef porsiyonlarına göre) */
+export function easyPrep(data: Data, tk = todayKey()) {
+  const sun = addDays(weekStart(tk), 6);
+  const keys = PREP_ORDER.map((d) => (d === 6 ? sun : addDays(sun, d + 1)));
+  const days = keys.map((k) => fitDay(data, k, baseDayMeals(data, k)));
+  const sessions = EASY_COOK.map((c) => ({
+    ...c, dishes: c.dishes.map((id) => {
+      const list = days.flat().filter((m) => m.box === id);
+      const sum: Record<string, number> = {};
+      for (const m of list) for (const [x, g] of m.items) sum[x] = (sum[x] ?? 0) + g;
+      return { id, name: EASY_DISHES[id].name, portions: list.length, steps: EASY_DISHES[id].steps,
+        amounts: Object.entries(sum).filter(([x]) => x !== 'salata' && x !== 'domSal').map(([x, g]) => ({ name: PLAN_FOODS[x].n, amount: amountText(x, g, true) })) };
+    }).filter((d) => d.portions),
+  }));
+  const cooked = new Set(EASY_COOK.flatMap((c) => c.dishes));
+  const quick = Object.entries(EASY_DISHES).filter(([id]) => !cooked.has(id) && days.flat().some((m) => m.box === id)).map(([id, b]) => ({
+    id, name: b.name, min: b.min, steps: b.steps,
+    days: keys.filter((_, i) => days[i].some((m) => m.box === id)).map((k) => WEEKDAYS[weekdayOf(k)]),
+  }));
+  return { sessions, quick };
+}
+
 export const clearShop = (data: Data, key: string): Data => {
   const plan = planOf(data);
   return { ...data, plan: { ...plan, shop: { ...plan.shop, [weekStart(key)]: {} } } };
@@ -638,7 +689,7 @@ export function prepSummary(data: Data, tk = todayKey()) {
   }
   let oats = 0;
   let eggs = 0;
-  for (const pair of WEEK_FIXED) for (const m of pair) {
+  for (const pair of fixedOf(data)) for (const m of pair) {
     if (m.prep === 'oats') oats++;
     if (m.prep === 'egg') eggs += (m.items.find(([id]) => id === 'yumurta')?.[1] ?? 0) / (PLAN_FOODS.yumurta.unitG ?? 55);
   }
@@ -664,4 +715,37 @@ export function planWeekSummary(data: Data, key: string) {
   const tdee = days.some((d) => planActive(data, d.key)) ? planTdee(data).tdee : calcGoals(data.profile).tdee;
   const deficit = tdee - avg;
   return { days, avg, tdee, deficit, weeklyLoss: (deficit * 7) / 7700, fish: wp.fish, fishCap: wp.fishCap, surplus: wp.surplus, perDayCut: wp.perDayCut, messages: wp.messages };
+}
+
+/* ---------- günün özeti ve yarının seçimi ---------- */
+/** Antrenman satırı: "Salon A · Göğüs ve sırt, ~60 dk" */
+export function trainingLine(data: Data, key: string): { icon: string; text: string; min: number; kind: PlanDayKind } {
+  const kind = planDayKind(data, key);
+  const p = programFor(key, data);
+  const act = activitiesOn(data, key).filter((a) => a.type !== 'walking' && !activitySkipped(data, key, a.id));
+  if (act.length) return { icon: kind === 'basket' ? '🏀' : '🏃', text: act.map((a) => a.name).join(' + '), min: act.reduce((a, x) => a + x.minutes, 0), kind };
+  if (p.rest) return { icon: '🛌', text: 'Dinlenme günü', min: 0, kind };
+  return { icon: p.light ? '🚶' : '🏋️', text: p.name + (p.kp?.[0] === 'g' && !p.light && isGymShort(data, key) ? ' (kısa)' : ''), min: dayMinutes(p), kind };
+}
+/** Bildirim ve kart metni: o günün antrenmanı ve öğünleri */
+export function dayBrief(data: Data, key: string): { title: string; body: string } {
+  const t = trainingLine(data, key);
+  const meals = planDayMeals(data, key);
+  const g = goalsOn(data, key);
+  const sup = suppPlan(data, key);
+  return {
+    title: `${t.icon} ${t.text}${t.min ? `, ~${t.min} dk` : ''}`,
+    body: `${meals.filter((m) => !m.extra && m.t !== 'Ara').map((m) => `${m.t.split(' · ')[0]}: ${m.office ? 'yemekhane' : m.name.toLocaleLowerCase('tr-TR')}`).join('. ')}. Hedef ${Math.round(g.cal)} kcal, ${Math.round(g.p)} g protein.${sup.length ? ` Takviye: ${sup.map((x) => `${x.title.toLocaleLowerCase('tr-TR')} ${suppNames(x)}`).join('; ')}.` : ''}`,
+  };
+}
+/** Dondurucudan alınacak ya da akşamdan hazırlanacaklar (yarın için) */
+export function tonightTodo(data: Data, key: string): string[] {
+  const meals = planDayMeals(data, key);
+  const out: string[] = [];
+  for (const m of meals) if (m.store?.startsWith('Dondurucu')) out.push(`${m.name} kutusunu dondurucudan dolaba al`);
+  if (isEasyMenu(data)) {
+    if (meals.some((m) => m.box === 'kBalik')) out.push('Balık donuksa dolaba al');
+    if (meals.some((m) => m.box === 'kSote' && m.store?.startsWith('Taze'))) out.push('Çarşambanın tavuğu donuksa dolaba al');
+  }
+  return [...new Set(out)];
 }

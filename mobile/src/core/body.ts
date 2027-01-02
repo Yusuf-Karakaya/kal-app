@@ -2,6 +2,7 @@
 import { Data, Measure, addDays, daysBetween, todayKey } from './model';
 import { ANATOMY } from './anatomy';
 import { ACTIVITY_TYPES, Focus, PROGRAMS, doneActivities, programIndex, resolveExercise } from './workout';
+import { GYM_MUSCLES } from './gym';
 
 /* ===================== Kaslar ===================== */
 export type Muscle =
@@ -58,6 +59,7 @@ const MAP: Record<string, { m: Partial<Record<Muscle, number>>; f?: number }> = 
   'Close-grip Push-up': { m: { triceps: 1, chest: 0.5, shoulders: 0.5 } },
   'Clean → Press → Push-up': { m: { shoulders: 1, chest: 0.5, triceps: 0.5, forearms: 0.5, glutes: 0.25 } },
   'Goblet Squat (hafif)': { m: { quads: 1, glutes: 0.5 } },
+  ...Object.fromEntries(Object.entries(GYM_MUSCLES).map(([n, m]) => [n, { m: m as Partial<Record<Muscle, number>> }])),
 };
 
 /** Alt vücut kasları (üst vücut odağında büyütülmez, korunur) */
@@ -82,7 +84,9 @@ export function dayVolume(data: Data, key: string): Record<Muscle, number> {
     if (!map || !n) continue;
     for (const [m, w] of Object.entries(map.m) as [Muscle, number][]) out[m] += n * w * (map.f ?? 1);
   }
+  const gymSets = Object.entries(data.workouts?.[key] ?? {}).some(([ek, arr]) => /^g[ABC]/.test(ek) && arr.some(Boolean));
   for (const a of doneActivities(data, key)) {
+    if (a.type === 'gym' && gymSets) continue; // setleri zaten tek tek sayıldı
     for (const [m, w] of Object.entries(ACTIVITY_TYPES[a.type].muscles)) if (m in out) out[m as Muscle] += w;
   }
   return out;
@@ -161,6 +165,11 @@ export function muscleAdvice(data: Data): { muscle: Muscle; text: string }[] {
   const out: { muscle: Muscle; text: string }[] = [];
   if (focus === 'upper') {
     out.push({ muscle: 'quads', text: 'Üst vücut odağındasın: bacaklar haftada birkaç setle yalnızca korunuyor. Bacakların, toplam yağ oranın düştükçe incelir; bölgesel yağ yakmak mümkün değil.' });
+  }
+  if (focus === 'gym') {
+    out.push({ muscle: 'quads', text: 'Salon programında bacaklar haftada 4 setle yalnızca korunuyor; basketbol ve yürüyüş üstüne ekleniyor. Bacakların toplam yağ oranın düştükçe incelir.' });
+    out.push({ muscle: 'forearms', text: 'Ön kol, trapez ve bel için ayrı hareket yok: çekiş hareketleri ve RDL bunları dolaylı çalıştırıyor.' });
+    return out;
   }
   for (const m of MUSCLE_ORDER) {
     if (planned[m] >= SET_TARGET.min * 0.6) continue;
